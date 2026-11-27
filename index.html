@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Семейный бюджет</title>
+    <style>
+        :root {
+            --bg: #f5f5f7; --card-bg: #ffffff; --text: #1d1d1f; --border: #d2d2d7;
+            --accent: #0071e3; --accent-hover: #0077ed; --danger: #ff3b30;
+            --success: #34c759; --warning: #ff9500; --shadow: 0 2px 8px rgba(0,0,0,0.08);
+            --input-bg: #ffffff;
+        }
+        body.dark {
+            --bg: #000000; --card-bg: #1c1c1e; --text: #f5f5f7; --border: #38383a;
+            --accent: #0a84ff; --accent-hover: #409cff; --shadow: 0 2px 8px rgba(0,0,0,0.5);
+            --input-bg: #2c2c2e;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg); color: var(--text); padding: 16px;
+            transition: background 0.3s, color 0.3s; min-height: 100vh; }
+        .app { max-width: 1100px; margin: 0 auto; }
+
+        .top-bar { display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
+        .profile-switch { display: flex; gap: 8px; background: var(--card-bg);
+            padding: 4px; border-radius: 10px; box-shadow: var(--shadow); }
+        .profile-btn { padding: 8px 20px; border: none; border-radius: 8px;
+            background: transparent; color: var(--text); font-size: 15px;
+            font-weight: 500; cursor: pointer; transition: background 0.2s, color 0.2s; }
+        .profile-btn.active { background: var(--accent); color: white; }
+        .theme-toggle { background: var(--card-bg); border: 1px solid var(--border);
+            color: var(--text); padding: 8px 16px; border-radius: 8px; cursor: pointer;
+            font-size: 14px; box-shadow: var(--shadow); }
+
+        .card { background: var(--card-bg); border-radius: 12px; padding: 20px;
+            margin-bottom: 16px; box-shadow: var(--shadow); }
+        .action-buttons { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+        .btn { padding: 10px 20px; border: none; border-radius: 8px; font-size: 14px;
+            font-weight: 500; cursor: pointer; transition: background 0.2s; }
+        .btn-primary { background: var(--accent); color: white; }
+        .btn-primary:hover { background: var(--accent-hover); }
+        .btn-secondary { background: var(--card-bg); color: var(--text);
+            border: 1px solid var(--border); }
+        .btn-success { background: var(--success); color: white; }
+        .btn-warning { background: var(--warning); color: white; }
+        .btn-sm { padding: 4px 10px; font-size: 12px; border-radius: 6px; }
+
+        .table-wrapper { overflow-x: auto; margin-top: 12px; border-radius: 8px;
+            border: 1px solid var(--border); }
+        table { width: 100%; border-collapse: collapse; min-width: 900px; }
+        th, td { padding: 8px 6px; text-align: center; border-bottom: 1px solid var(--border);
+            border-right: 1px solid var(--border); font-size: 13px; }
+        th:last-child, td:last-child { border-right: none; }
+        th { background: var(--bg); font-weight: 600; font-size: 12px;
+            text-transform: uppercase; letter-spacing: 0.3px; }
+        td.category-name { text-align: left; font-weight: 500; white-space: nowrap;
+            min-width: 120px; }
+        td input.expense-input { width: 90px; padding: 5px 4px; border: 1px solid transparent;
+            border-radius: 6px; background: var(--input-bg); color: var(--text);
+            text-align: center; font-size: 13px; transition: border 0.2s; }
+        td input.expense-input:focus { outline: none; border-color: var(--accent); }
+        .note-btn { background: none; border: none; cursor: pointer; font-size: 16px;
+            padding: 0 4px; vertical-align: middle; }
+        .day-header { font-size: 11px; font-weight: 400; opacity: 0.7; display: block; }
+        .day-header strong { font-size: 13px; font-weight: 600; display: block; }
+
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 12px; margin-top: 12px; }
+        .stat-item { background: var(--bg); padding: 14px; border-radius: 8px; text-align: center; }
+        .stat-label { font-size: 12px; opacity: 0.7; margin-bottom: 4px; }
+        .stat-value { font-size: 20px; font-weight: 700; }
+        .stat-value.income { color: var(--success); }
+        .stat-value.expense { color: var(--danger); }
+
+        .category-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+        .category-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+            background: var(--bg); padding: 8px 12px; border-radius: 8px; }
+        .category-row .cat-name { font-weight: 600; min-width: 100px; }
+        .category-row .limit-input { width: 80px; padding: 4px 6px; border: 1px solid var(--border);
+            border-radius: 6px; background: var(--input-bg); color: var(--text); font-size: 13px; }
+        .limit-bar { flex: 1; min-width: 100px; height: 8px; background: var(--border);
+            border-radius: 4px; overflow: hidden; }
+        .limit-fill { height: 100%; border-radius: 4px; transition: width 0.3s, background 0.3s; }
+        .limit-fill.green { background: var(--success); }
+        .limit-fill.yellow { background: var(--warning); }
+        .limit-fill.red { background: var(--danger); }
+        .recurring-badge { font-size: 11px; background: var(--accent); color: white;
+            padding: 2px 8px; border-radius: 10px; cursor: pointer; }
+        .recurring-badge.inactive { background: var(--border); color: var(--text); }
+
+        .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+            justify-content: center; align-items: center; z-index: 100; }
+        .modal-overlay.show { display: flex; }
+        .modal { background: var(--card-bg); border-radius: 14px; padding: 24px;
+            width: 90%; max-width: 440px; box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+            max-height: 90vh; overflow-y: auto; }
+        .modal h3 { margin-bottom: 16px; font-size: 18px; }
+        .modal label { display: block; font-size: 13px; margin-bottom: 4px; opacity: 0.8; }
+        .modal input, .modal select, .modal textarea { width: 100%; padding: 10px 12px;
+            margin-bottom: 14px; border: 1px solid var(--border); border-radius: 8px;
+            background: var(--input-bg); color: var(--text); font-size: 15px; }
+        .modal input:focus, .modal select:focus, .modal textarea:focus {
+            outline: none; border-color: var(--accent); }
+        .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px; }
+        .checkbox-row { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+        .checkbox-row input { width: auto; margin: 0; }
+
+        .week-nav { display: flex; align-items: center; gap: 12px; margin-bottom: 8px;
+            flex-wrap: wrap; }
+        .week-nav button { background: var(--card-bg); border: 1px solid var(--border);
+            color: var(--text); padding: 6px 14px; border-radius: 6px; cursor: pointer;
+            font-size: 14px; }
+        .week-label { font-weight: 600; font-size: 15px; }
+
+        .goals-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 12px; }
+        @media (max-width: 600px) { .goals-grid { grid-template-columns: 1fr; } }
+        .goal-card { background: var(--bg); padding: 14px; border-radius: 10px;
+            display: flex; flex-direction: column; gap: 8px; }
+        .goal-card .goal-title { font-weight: 600; font-size: 15px; }
+        .goal-card .goal-progress { font-size: 13px; opacity: 0.8; }
+        .goal-bar { height: 10px; background: var(--border); border-radius: 5px; overflow: hidden; }
+        .goal-fill { height: 100%; background: var(--accent); border-radius: 5px; transition: width 0.3s; }
+        .goal-actions { display: flex; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
+
+        .empty-state { text-align: center; padding: 30px; opacity: 0.5; font-size: 14px; }
+        .total-row td { font-weight: 700; border-top: 2px solid var(--accent); background: var(--bg); }
+        .section-header { display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 8px; flex-wrap: wrap; gap: 8px; }
+    </style>
+</head>
+<body>
+<div class="app">
+    <div class="top-bar">
+        <div class="profile-switch">
+            <button class="profile-btn active" data-profile="mark">Марк</button>
+            <button class="profile-btn" data-profile="angelica">Анжелика</button>
+        </div>
+        <button class="theme-toggle" id="themeToggle">🌙 Тёмная тема</button>
+    </div>
+
+    <div class="action-buttons">
+        <button class="btn btn-success" id="btnIncome">+ Пополнить бюджет</button>
+        <button class="btn btn-secondary" id="btnAddCategory">+ Категория</button>
+        <button class="btn btn-primary" id="btnAddGoal">🎯 Новая цель</button>
+        <button class="btn btn-secondary" id="btnExport">📤 Экспорт для анализа</button>
+    </div>
+
+    <div class="card" style="padding: 14px 20px; background: var(--bg); border: 1px dashed var(--border);">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+            <div style="font-size: 13px; opacity: 0.8;">
+                💡 <strong>Как получить анализ расходов:</strong> нажми «Экспорт для анализа» — в буфер обмена скопируется готовый промт для ИИ-эксперта. Вставь его в чат вместе с данными (или вместо них, если данные уже внутри).
+            </div>
+            <button class="btn btn-secondary btn-sm" id="btnShowPrompt">Показать промт</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="week-nav">
+            <button id="prevWeek">← Назад</button>
+            <span class="week-label" id="weekLabel">Неделя</span>
+            <button id="nextWeek">Вперёд →</button>
+        </div>
+        <div class="table-wrapper">
+            <table id="budgetTable">
+                <thead id="tableHead"></thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+        <div id="noCategories" class="empty-state" style="display:none;">Нет категорий. Добавьте первую категорию.</div>
+    </div>
+
+    <div class="card">
+        <h3 style="margin-bottom: 8px;">📊 Статистика за месяц</h3>
+        <div class="stats-grid" id="monthlyStats">
+            <div class="stat-item"><div class="stat-label">Доходы</div>
+                <div class="stat-value income" id="statIncome">0 ₽</div></div>
+            <div class="stat-item"><div class="stat-label">Расходы</div>
+                <div class="stat-value expense" id="statExpense">0 ₽</div></div>
+            <div class="stat-item"><div class="stat-label">Остаток</div>
+                <div class="stat-value" id="statBalance">0 ₽</div></div>
+        </div>
+        <div style="margin-top: 16px;">
+            <div style="font-size: 13px; opacity: 0.7; margin-bottom: 8px;">Расходы по категориям:</div>
+            <div id="categoryBreakdown" style="font-size: 14px; line-height: 1.8;"></div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="section-header">
+            <h3>🏷️ Категории и лимиты</h3>
+            <span style="font-size: 12px; opacity: 0.6;">Лимиты задаются вручную. Нажми на бейдж «🔁» для настройки повторяющегося расхода.</span>
+        </div>
+        <div class="category-list" id="categoryList"></div>
+    </div>
+
+    <div class="card">
+        <div class="section-header">
+            <h3>🎯 Цели накоплений</h3>
+            <span style="font-size: 12px; opacity: 0.6;">Личные цели видны только в профиле владельца. Общие цели видны обоим.</span>
+        </div>
+        <div class="goals-grid">
+            <div>
+                <h4 style="font-size: 14px; margin-bottom: 8px;">👤 Личные (только мои)</h4>
+                <div id="personalGoals"></div>
+            </div>
+            <div>
+                <h4 style="font-size: 14px; margin-bottom: 8px;">👥 Общие (для обоих)</h4>
+                <div id="sharedGoals"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Модалка: Пополнение -->
+<div class="modal-overlay" id="incomeModal">
+    <div class="modal">
+        <h3>💰 Пополнить бюджет</h3>
+        <label>Сумма (₽)</label>
+        <input type="number" id="incomeAmount" placeholder="30000" min="1">
+        <label>Комментарий</label>
+        <input type="text" id="incomeComment" placeholder="Аванс" value="Аванс">
+        <div class="modal-actions">
+            <button class="btn btn-secondary" onclick="closeModal('incomeModal')">Отмена</button>
+            <button class="btn btn-primary" id="confirmIncome">Добавить</button>
+        </div>
+    </div>
+</div>
+
+<!-- Модалка: Категория -->
+<div class="modal-overlay" id="categoryModal">
+    <div class="modal">
+        <h3>🏷️ Новая категория</h3>
+        <label>Название</label>
+        <input type="text" id="newCategoryName" placeholder="Например: Развлечения">
+        <div class="modal-actions">
+            <button class="btn btn-secondary" onclick="closeModal('categoryModal')">Отмена</button>
+            <button class="btn btn-primary" id="confirmCategory">Добавить</button>
+        </div>
+    </div>
+</div>
+
+<!-- Модалка: Повторяющийся расход -->
+<div class="modal-overlay" id="recurringModal">
+    <div class="modal">
+        <h3>🔁 Повторяющийся расход</h3>
+        <p style="font-size: 13px; opacity: 0.7; margin-bottom: 12px;" id="recurringCategoryName"></p>
+        <div class="checkbox-row">
+            <input type="checkbox" id="recurringEnabled">
+            <label for="recurringEnabled" style="margin: 0;">Включить повторение</label>
+        </div>
+        <label>Сумма (₽)</label>
+        <input type="number" id="recurringAmount" placeholder="15000" min="0">
+        <label>День месяца (1–28)</label>
+        <input type="number" id="recurringDay" placeholder="5" min="1" max="28">
+        <p style="font-size: 12px; opacity: 0.6; margin-bottom: 12px;">
+            При открытии недели, содержащей этот день, сумма подставится в ячейку. Её можно будет изменить вручную.
+        </p>
+        <div class="modal-actions">
+            <button class="btn btn-secondary" onclick="closeModal('recurringModal')">Отмена</button>
+            <button class="btn btn-primary" id="confirmRecurring">Сохранить</button>
+        </div>
+    </div>
+</div>
+
+<!-- Модалка: Цель -->
+<div class="modal-overlay" id="goalModal">
+    <div class="modal">
+        <h3>🎯 Новая цель накоплений</h3>
+        <label>Название</label>
+        <input type="text" id="goalTitle" placeholder="Новый ПК">
+        <label>Целевая сумма (₽)</label>
+        <input type="number" id="goalTarget" placeholder="200000" min="1">
+        <label>Уже накоплено (₽)</label>
+        <input type="number" id="goalSaved" placeholder="0" min="0" value="0">
+        <label>Тип цели</label>
+        <select id="goalType">
+            <option value="personal">Личная (только моя)</option>
+            <option value="shared">Общая (для обоих)</option>
+        </select>
+        <div class="modal-actions">
+            <button class="btn btn-secondary" onclick="closeModal('goalModal')">Отмена</button>
+            <button class="btn btn-primary" id="confirmGoal">Создать</button>
+        </div>
+    </div>
+</div>
+
+<!-- Модалка: Заметка к трате -->
+<div class="modal-overlay" id="noteModal">
+    <div class="modal">
+        <h3>📝 Заметка к трате</h3>
+        <p style="font-size: 13px; opacity: 0.7; margin-bottom: 12px;" id="noteContext"></p>
+        <label>На что потрачено / комментарий</label>
+        <textarea id="noteText" rows="3" placeholder="Например: такси до офиса, потому что проспал"></textarea>
+        <div class="modal-actions">
+            <button class="btn btn-secondary" onclick="closeModal('noteModal')">Отмена</button>
+            <button class="btn btn-primary" id="confirmNote">Сохранить</button>
+        </div>
+    </div>
+</div>
+
+<!-- Модалка: Промт -->
+<div class="modal-overlay" id="promptModal">
+    <div class="modal" style="max-width: 600px;">
+        <h3>📋 Промт для ИИ-эксперта</h3>
+        <p style="font-size: 13px; opacity: 0.7; margin-bottom: 12px;">
+            Скопируй этот текст и отправь его в чат с ИИ. Данные о расходах подставятся автоматически при нажатии «Экспорт для анализа».
+        </p>
+        <textarea id="promptPreview" rows="14" style="width:100%; font-size:12px; font-family:monospace; padding:10px; border-radius:8px; border:1px solid var(--border); background:var(--input-bg); color:var(--text);" readonly></textarea>
+        <div class="modal-actions">
+            <button class="btn btn-secondary" onclick="closeModal('promptModal')">Закрыть</button>
+            <button class="btn btn-primary" id="btnCopyPrompt">Копировать</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ============================================================
+    // ДАННЫЕ
+    // ============================================================
+    const state = {
+        currentProfile: 'mark',
+        theme: 'light',
+        currentWeekStart: getMonday(new Date()),
+        editingNote: null,
+        editingRecurring: null,
+        data: {
+            mark: {
+                categories: ['Аренда', 'Коммунальные', 'Кредиты', 'Транспорт', 'Еда'],
+                limits: { 'Аренда': 0, 'Коммунальные': 0, 'Кредиты': 0, 'Транспорт': 0, 'Еда': 0 },
+                recurring: {},
+                expenses: {},
+                notes: {},
+                incomes: {},
+                goals: { personal: [], shared: [] }
+            },
+            angelica: {
+                categories: ['Аренда', 'Коммунальные', 'Кредиты', 'Транспорт', 'Еда'],
+                limits: { 'Аренда': 0, 'Коммунальные': 0, 'Кредиты': 0, 'Транспорт': 0, 'Еда': 0 },
+                recurring: {},
+                expenses: {},
+                notes: {},
+                incomes: {},
+                goals: { personal: [], shared: [] }
+            }
+        }
+    };
+
+    // ============================================================
+    // УТИЛИТЫ ДАТ
+    // ============================================================
+    function getMonday(date) {
+        const d = new Date(date);
+        const day = d.getDay();
+        const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+        return new Date(d.setDate(diff));
+    }
+    function formatDateKey(date) {
+        return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+    }
+    function formatMonthKey(date) {
+        return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}`;
+    }
+    function getWeekDays(startDate) {
+        const days = [];
+        for (let i = 0; i < 7; i++) {
+            const d = new Date(startDate);
+            d.setDate(startDate.getDate() + i);
+            days.push(d);
+        }
+        return days;
+    }
+    const dayNames = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+
+    // ============================================================
+    // ДОСТУП К ДАННЫМ
+    // ============================================================
+    function getProfileData() { return state.data[state.currentProfile]; }
+    function getExpense(dateKey, category) {
+        const p = getProfileData();
+        return (p.expenses[dateKey] && p.expenses[dateKey][category]) || 0;
+    }
+    function setExpense(dateKey, category, value) {
+        const p = getProfileData();
+        if (!p.expenses[dateKey]) p.expenses[dateKey] = {};
+        if (value === 0 || value === '' || isNaN(value)) {
+            delete p.expenses[dateKey][category];
+        } else {
+            p.expenses[dateKey][category] = Number(value);
+        }
+        if (Object.keys(p.expenses[dateKey] || {}).length === 0) delete p.expenses[dateKey];
+    }
+    function getNoteKey(dateKey, category) { return `${dateKey}_${category}`; }
+    function getNote(dateKey, category) {
+        return getProfileData().notes[getNoteKey(dateKey, category)] || '';
+    }
+    function setNote(dateKey, category, text) {
+        const p = getProfileData();
+        const key = getNoteKey(dateKey, category);
+        if (text.trim()) p.notes[key] = text.trim();
+        else delete p.notes[key];
+    }
+
+    // ============================================================
+    // РЕНДЕР НЕДЕЛИ
+    // ============================================================
+    function renderWeek() {
+        applyRecurring();
+        const profile = getProfileData();
+        const categories = profile.categories;
+        const weekDays = getWeekDays(state.currentWeekStart);
+
+        const first = weekDays[0], last = weekDays[6];
+        document.getElementById('weekLabel').textContent =
+            `${first.getDate()} ${first.toLocaleString('ru',{month:'short'})} — ${last.getDate()} ${last.toLocaleString('ru',{month:'short'})} ${last.getFullYear()}`;
+
+        const thead = document.getElementById('tableHead');
+        const tbody = document.getElementById('tableBody');
+        const noCat = document.getElementById('noCategories');
+
+        if (categories.length === 0) {
+            thead.innerHTML = ''; tbody.innerHTML = '';
+            noCat.style.display = 'block'; return;
+        }
+        noCat.style.display = 'none';
+
+        let headHtml = '<tr><th>Категория</th>';
+        weekDays.forEach((d, i) => {
+            const isToday = formatDateKey(d) === formatDateKey(new Date());
+            headHtml += `<th style="${isToday?'color:var(--accent);':''}">
+                <span class="day-header"><strong>${dayNames[i]}</strong>${d.getDate()}.${String(d.getMonth()+1).padStart(2,'0')}</span></th>`;
+        });
+        headHtml += '</tr>';
+        thead.innerHTML = headHtml;
+
+        let bodyHtml = '';
+        categories.forEach(cat => {
+            bodyHtml += '<tr>';
+            bodyHtml += `<td class="category-name">${cat}</td>`;
+            weekDays.forEach(d => {
+                const dateKey = formatDateKey(d);
+                const val = getExpense(dateKey, cat);
+                const note = getNote(dateKey, cat);
+                const tooltipId = `note-tooltip-${dateKey}-${cat.replace(/\s/g,'')}`;
+                bodyHtml += `<td style="white-space: nowrap;">
+                    <input type="number" min="0" step="1" value="${val||''}"
+                        data-date="${dateKey}" data-category="${cat}"
+                        class="expense-input" placeholder="0">
+                    <button class="note-btn"
+                        data-date="${dateKey}" data-category="${cat}"
+                        popovertarget="${tooltipId}"
+                        style="background:none; border:none; cursor:pointer; font-size:16px; padding:0 4px;"
+                        title="Заметка">📝</button>
+                    <div id="${tooltipId}" popover="hint"
+                         style="padding:8px 12px; border-radius:8px; background:var(--card-bg);
+                                border:1px solid var(--border); box-shadow:var(--shadow);
+                                font-size:13px; max-width:250px; color:var(--text);">
+                        ${note || 'Нет заметки'}
+                    </div>
+                </td>`;
+            });
+            bodyHtml += '</tr>';
+        });
+
+        bodyHtml += '<tr class="total-row"><td class="category-name">Итого за день</td>';
+        weekDays.forEach(d => {
+            const dateKey = formatDateKey(d);
+            let total = 0;
+            categories.forEach(cat => { total += getExpense(dateKey, cat); });
+            bodyHtml += `<td>${total > 0 ? total.toLocaleString('ru')+' ₽' : '—'}</td>`;
+        });
+        bodyHtml += '</tr>';
+        tbody.innerHTML = bodyHtml;
+
+        document.querySelectorAll('.expense-input').forEach(inp => {
+            inp.addEventListener('change', e => {
+                setExpense(e.target.dataset.date, e.target.dataset.category, e.target.value);
+                renderWeek(); renderMonthlyStats();
+            });
+            inp.addEventListener('focus', e => e.target.select());
+        });
+        document.querySelectorAll('.note-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                state.editingNote = { date: e.target.dataset.date, category: e.target.dataset.category };
+                document.getElementById('noteContext').textContent =
+                    `${e.target.dataset.category} · ${e.target.dataset.date}`;
+                document.getElementById('noteText').value =
+                    getNote(e.target.dataset.date, e.target.dataset.category);
+                openModal('noteModal');
+            });
+        });
+
+        renderCategoryList();
+        renderMonthlyStats();
+        renderGoals();
+    }
+
+    // ============================================================
+    // СТАТИСТИКА
+    // ============================================================
+    function renderMonthlyStats() {
+        const profile = getProfileData();
+        const now = new Date();
+        const monthKey = formatMonthKey(now);
+        const m = now.getMonth(), y = now.getFullYear();
+
+        const incomes = profile.incomes[monthKey] || [];
+        const totalIncome = incomes.reduce((s,i) => s+i.amount, 0);
+
+        let totalExpense = 0;
+        const catTotals = {};
+        profile.categories.forEach(c => catTotals[c] = 0);
+
+        Object.keys(profile.expenses).forEach(dateKey => {
+            const d = new Date(dateKey);
+            if (d.getMonth() === m && d.getFullYear() === y) {
+                Object.entries(profile.expenses[dateKey]).forEach(([cat,val]) => {
+                    totalExpense += val;
+                    catTotals[cat] = (catTotals[cat]||0) + val;
+                });
+            }
+        });
+
+        const balance = totalIncome - totalExpense;
+        document.getElementById('statIncome').textContent = totalIncome.toLocaleString('ru')+' ₽';
+        document.getElementById('statExpense').textContent = totalExpense.toLocaleString('ru')+' ₽';
+        const balEl = document.getElementById('statBalance');
+        balEl.textContent = balance.toLocaleString('ru')+' ₽';
+        balEl.style.color = balance >= 0 ? 'var(--success)' : 'var(--danger)';
+
+        let html = '';
+        Object.entries(catTotals).sort((a,b)=>b[1]-a[1]).forEach(([cat,val]) => {
+            if (val > 0) {
+                html += `<div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--border);padding:4px 0;">
+                    <span>${cat}</span><span style="font-weight:600;">${val.toLocaleString('ru')} ₽</span></div>`;
+            }
+        });
+        document.getElementById('categoryBreakdown').innerHTML = html || '<div style="opacity:0.5;">Нет расходов</div>';
+    }
+
+    // ============================================================
+    // КАТЕГОРИИ + ЛИМИТЫ + ПОВТОРЯЮЩИЕСЯ
+    // ============================================================
+    function renderCategoryList() {
+        const profile = getProfileData();
+        const list = document.getElementById('categoryList');
+        if (profile.categories.length === 0) {
+            list.innerHTML = '<span style="opacity:0.5;font-size:14px;">Нет категорий</span>';
+            return;
+        }
+
+        const now = new Date();
+        const m = now.getMonth(), y = now.getFullYear();
+        const catSpent = {};
+        Object.keys(profile.expenses).forEach(dk => {
+            const d = new Date(dk);
+            if (d.getMonth() === m && d.getFullYear() === y) {
+                Object.entries(profile.expenses[dk]).forEach(([c,v]) => {
+                    catSpent[c] = (catSpent[c]||0) + v;
+                });
+            }
+        });
+
+        list.innerHTML = profile.categories.map(cat => {
+            const limit = profile.limits[cat] || 0;
+            const spent = catSpent[cat] || 0;
+            const pct = limit > 0 ? Math.min(100, (spent/limit)*100) : 0;
+            let colorClass = 'green';
+            if (pct >= 100) colorClass = 'red';
+            else if (pct >= 80) colorClass = 'yellow';
+
+            const rec = profile.recurring[cat] || {};
+            const recBadge = rec.enabled
+                ? `<span class="recurring-badge" onclick="openRecurring('${cat}')">🔁 ${rec.amount} ₽ · ${rec.day} число</span>`
+                : `<span class="recurring-badge inactive" onclick="openRecurring('${cat}')">🔁 Настроить</span>`;
+
+            return `<div class="category-row">
+                <span class="cat-name">${cat}</span>
+                <input type="number" class="limit-input" min="0" step="100"
+                    value="${limit||''}" placeholder="Лимит"
+                    data-category="${cat}" onchange="setLimit('${cat}', this.value)">
+                <div class="limit-bar">
+                    <div class="limit-fill ${colorClass}" style="width:${pct}%"></div>
+                </div>
+                <span style="font-size:12px;min-width:80px;text-align:right;">
+                    ${spent.toLocaleString('ru')}${limit?' / '+limit.toLocaleString('ru'):''} ₽
+                </span>
+                ${recBadge}
+                <button class="btn btn-secondary btn-sm" onclick="removeCategory('${cat}')">✕</button>
+            </div>`;
+        }).join('');
+    }
+
+    function setLimit(cat, val) {
+        getProfileData().limits[cat] = Number(val) || 0;
+        renderCategoryList();
+    }
+
+    function openRecurring(cat) {
+        state.editingRecurring = cat;
+        const rec = getProfileData().recurring[cat] || {};
+        document.getElementById('recurringCategoryName').textContent = `Категория: ${cat}`;
+        document.getElementById('recurringEnabled').checked = !!rec.enabled;
+        document.getElementById('recurringAmount').value = rec.amount || '';
+        document.getElementById('recurringDay').value = rec.day || '';
+        openModal('recurringModal');
+    }
+
+    document.getElementById('confirmRecurring').addEventListener('click', () => {
+        const cat = state.editingRecurring;
+        const enabled = document.getElementById('recurringEnabled').checked;
+        const amount = Number(document.getElementById('recurringAmount').value);
+        const day = Number(document.getElementById('recurringDay').value);
+        if (enabled && (!amount || !day || day < 1 || day > 28)) {
+            alert('Укажи сумму и день (1–28)'); return;
+        }
+        getProfileData().recurring[cat] = { enabled, amount, day };
+        closeModal('recurringModal');
+        renderCategoryList();
+        renderWeek();
+    });
+
+    function removeCategory(cat) {
+        if (!confirm(`Удалить категорию «${cat}»?`)) return;
+        const p = getProfileData();
+        p.categories = p.categories.filter(c => c !== cat);
+        delete p.limits[cat];
+        delete p.recurring[cat];
+        renderWeek();
+    }
+
+    // ============================================================
+    // ЦЕЛИ
+    // ============================================================
+    function renderGoals() {
+        const p = getProfileData();
+        const personalEl = document.getElementById('personalGoals');
+        personalEl.innerHTML = p.goals.personal.length
+            ? p.goals.personal.map((g,i) => goalCard(g, i, 'personal')).join('')
+            : '<div class="empty-state" style="padding:16px;">Нет личных целей</div>';
+
+        const sharedEl = document.getElementById('sharedGoals');
+        sharedEl.innerHTML = p.goals.shared.length
+            ? p.goals.shared.map((g,i) => goalCard(g, i, 'shared')).join('')
+            : '<div class="empty-state" style="padding:16px;">Нет общих целей</div>';
+    }
+
+    function goalCard(goal, index, type) {
+        const pct = goal.target > 0 ? Math.min(100, (goal.saved / goal.target) * 100) : 0;
+        return `<div class="goal-card" style="margin-bottom:8px;">
+            <div class="goal-title">${goal.title}</div>
+            <div class="goal-progress">${goal.saved.toLocaleString('ru')} / ${goal.target.toLocaleString('ru')} ₽ (${Math.round(pct)}%)</div>
+            <div class="goal-bar"><div class="goal-fill" style="width:${pct}%"></div></div>
+            <div class="goal-actions">
+                <button class="btn btn-secondary btn-sm" onclick="addToGoal('${type}', ${index})">+ Пополнить</button>
+                <button class="btn btn-secondary btn-sm" onclick="removeGoal('${type}', ${index})">Удалить</button>
+            </div>
+        </div>`;
+    }
+
+    function addToGoal(type, index) {
+        const amount = Number(prompt('Сколько добавить к цели?', '1000'));
+        if (!amount || amount <= 0) return;
+        const p = getProfileData();
+        p.goals[type][index].saved += amount;
+        if (type === 'shared') {
+            const other = state.currentProfile === 'mark' ? 'angelica' : 'mark';
+            state.data[other].goals.shared = JSON.parse(JSON.stringify(p.goals.shared));
+        }
+        renderGoals();
+    }
+
+    function removeGoal(type, index) {
+        if (!confirm('Удалить цель?')) return;
+        const p = getProfileData();
+        p.goals[type].splice(index, 1);
+        if (type === 'shared') {
+            const other = state.currentProfile === 'mark' ? 'angelica' : 'mark';
+            state.data[other].goals.shared = JSON.parse(JSON.stringify(p.goals.shared));
+        }
+        renderGoals();
+    }
+
+    document.getElementById('btnAddGoal').addEventListener('click', () => {
+        document.getElementById('goalTitle').value = '';
+        document.getElementById('goalTarget').value = '';
+        document.getElementById('goalSaved').value = '0';
+        openModal('goalModal');
+    });
+
+    document.getElementById('confirmGoal').addEventListener('click', () => {
+        const title = document.getElementById('goalTitle').value.trim();
+        const target = Number(document.getElementById('goalTarget').value);
+        const saved = Number(document.getElementById('goalSaved').value) || 0;
+        const type = document.getElementById('goalType').value;
+        if (!title || !target) { alert('Заполни название и сумму'); return; }
+
+        const p = getProfileData();
+        p.goals[type].push({ title, target, saved });
+        if (type === 'shared') {
+            const other = state.currentProfile === 'mark' ? 'angelica' : 'mark';
+            state.data[other].goals.shared = JSON.parse(JSON.stringify(p.goals.shared));
+        }
+        closeModal('goalModal');
+        renderGoals();
+    });
+
+    // ============================================================
+    // ПЕРЕКЛЮЧЕНИЕ ПРОФИЛЯ
+    // ============================================================
+    document.querySelectorAll('.profile-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.profile-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            state.currentProfile = btn.dataset.profile;
+            renderWeek();
+        });
+    });
+
+    // ============================================================
+    // ТЕМА
+    // ============================================================
+    document.getElementById('themeToggle').addEventListener('click', () => {
+        state.theme = state.theme === 'light' ? 'dark' : 'light';
+        document.body.classList.toggle('dark', state.theme === 'dark');
+        document.getElementById('themeToggle').textContent =
+            state.theme === 'dark' ? '☀️ Светлая тема' : '🌙 Тёмная тема';
+    });
+
+    // ============================================================
+    // НЕДЕЛЯ
+    // ============================================================
+    document.getElementById('prevWeek').addEventListener('click', () => {
+        state.currentWeekStart.setDate(state.currentWeekStart.getDate() - 7); renderWeek();
+    });
+    document.getElementById('nextWeek').addEventListener('click', () => {
+        state.currentWeekStart.setDate(state.currentWeekStart.getDate() + 7); renderWeek();
+    });
+
+    // ============================================================
+    // МОДАЛКИ
+    // ============================================================
+    function openModal(id) { document.getElementById(id).classList.add('show'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+    document.querySelectorAll('.modal-overlay').forEach(o => {
+        o.addEventListener('click', e => { if (e.target === o) o.classList.remove('show'); });
+    });
+
+    document.getElementById('btnIncome').addEventListener('click', () => {
+        document.getElementById('incomeAmount').value = '';
+        document.getElementById('incomeComment').value = 'Аванс';
+        openModal('incomeModal');
+    });
+
+    document.getElementById('confirmIncome').addEventListener('click', () => {
+        const amount = Number(document.getElementById('incomeAmount').value);
+        const comment = document.getElementById('incomeComment').value.trim() || 'Пополнение';
+        if (!amount || amount <= 0) { alert('Введите сумму'); return; }
+        const monthKey = formatMonthKey(new Date());
+        const p = getProfileData();
+        if (!p.incomes[monthKey]) p.incomes[monthKey] = [];
+        p.incomes[monthKey].push({ amount, comment, date: new Date().toISOString() });
+        closeModal('incomeModal');
+        renderMonthlyStats();
+    });
+
+    document.getElementById('btnAddCategory').addEventListener('click', () => {
+        document.getElementById('newCategoryName').value = '';
+        openModal('categoryModal');
+    });
+
+    document.getElementById('confirmCategory').addEventListener('click', () => {
+        const name = document.getElementById('newCategoryName').value.trim();
+        if (!name) { alert('Введите название'); return; }
+        const p = getProfileData();
+        if (p.categories.includes(name)) { alert('Уже есть'); return; }
+        p.categories.push(name);
+        p.limits[name] = 0;
+        closeModal('categoryModal');
+        renderWeek();
+    });
+
+    document.getElementById('confirmNote').addEventListener('click', () => {
+        if (!state.editingNote) return;
+        setNote(state.editingNote.date, state.editingNote.category,
+            document.getElementById('noteText').value);
+        closeModal('noteModal');
+        renderWeek();
+    });
+
+    // ============================================================
+    // ПОДСТАНОВКА ПОВТОРЯЮЩИХСЯ РАСХОДОВ
+    // ============================================================
+    function applyRecurring() {
+        const p = getProfileData();
+        const weekDays = getWeekDays(state.currentWeekStart);
+        Object.entries(p.recurring).forEach(([cat, rec]) => {
+            if (!rec.enabled || !rec.amount || !rec.day) return;
+            weekDays.forEach(d => {
+                if (d.getDate() === rec.day) {
+                    const dateKey = formatDateKey(d);
+                    if (!getExpense(dateKey, cat)) {
+                        setExpense(dateKey, cat, rec.amount);
+                    }
+                }
+            });
+        });
+    }
+
+    // ============================================================
+    // ЭКСПОРТ ДЛЯ АНАЛИЗА
+    // ============================================================
+    function buildPrompt(data, monthName) {
+        return `Ты — финансовый эксперт и наставник по личному бюджету. Твоя задача — проанализировать мои расходы за ${monthName} и дать честную, но справедливую оценку. Не сглаживай углы, но и не перегибай: критика должна быть аргументированной, профессиональной и привязанной к цифрам. Если я трачу деньги неэффективно — скажи прямо, где именно и почему. Если мои решения разумны — признай это. Твоя цель — помочь мне достичь финансовых целей, а не просто перечислить ошибки.
+
+КОНТЕКСТ:
+- Это бюджет одного члена семьи (профиль: ${data.profile}).
+- Категории расходов: ${data.categories.join(', ')}.
+- Лимиты по категориям (в рублях): ${JSON.stringify(data.limits)}.
+- Доходы за месяц: ${JSON.stringify(data.incomes)}.
+- Цели накоплений: ${JSON.stringify(data.goals)}.
+
+ДАННЫЕ О РАСХОДАХ (JSON):
+${JSON.stringify(data, null, 2)}
+
+ЧТО НУЖНО СДЕЛАТЬ:
+1. Посчитай общую сумму расходов за месяц и сравни с доходами. Есть ли дефицит или профицит? Насколько устойчива ситуация?
+2. По каждой категории: сравни фактические расходы с лимитом. Где перерасход? Насколько он критичен? Где, наоборот, есть запас, который можно направить в накопления?
+3. Проанализируй заметки к тратам: какие импульсивные или необязательные расходы повторяются? Что можно сократить без потери качества жизни? Будь конкретен: не «меньше трать на еду», а «в такие-то дни были такие-то траты, их можно было избежать так-то».
+4. Оцени, насколько текущий темп накоплений соответствует целям (особенно крупным, вроде ПК за 200 000 ₽). Сколько месяцев потребуется при текущем подходе? Что нужно изменить, чтобы ускорить? Если целей несколько — расставь приоритеты.
+5. Дай 3–5 конкретных, выполнимых рекомендаций на следующий месяц. Каждая рекомендация должна быть привязана к моим категориям и цифрам, а не быть общим советом.
+6. Отметь, какие категории стоит пересмотреть: возможно, лимит слишком жёсткий (я постоянно вылезаю, и это создаёт стресс) или слишком свободный (можно урезать и направить в накопления). Будь справедлив: если перерасход объективен (рост цен, разовая необходимость) — скажи об этом.
+
+ФОРМАТ ОТВЕТА:
+- Краткое резюме (3–4 предложения): общая картина, главный вывод.
+- Таблица: категория → факт → лимит → статус (в норме / перерасход / недобор) → комментарий.
+- Разбор заметок и импульсивных трат: что повторяется, что можно убрать.
+- Прогресс по целям: сколько осталось, сколько месяцев при текущем темпе, что мешает.
+- 3–5 рекомендаций с конкретными суммами или действиями.
+- Итоговая оценка: что я делаю хорошо, что стоит изменить в первую очередь.`;
+    }
+
+    document.getElementById('btnExport').addEventListener('click', () => {
+        const p = getProfileData();
+        const now = new Date();
+        const monthKey = formatMonthKey(now);
+        const monthName = now.toLocaleString('ru', { month: 'long', year: 'numeric' });
+
+        const expenses = {};
+        Object.keys(p.expenses).forEach(dateKey => {
+            const d = new Date(dateKey);
+            if (d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()) {
+                expenses[dateKey] = p.expenses[dateKey];
+            }
+        });
+
+        const notes = {};
+        Object.keys(p.notes).forEach(key => {
+            const dateKey = key.split('_')[0];
+            const d = new Date(dateKey);
+            if (d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()) {
+                notes[key] = p.notes[key];
+            }
+        });
+
+        const data = {
+            profile: state.currentProfile === 'mark' ? 'Марк' : 'Анжелика',
+            month: monthName,
+            monthKey: monthKey,
+            categories: p.categories,
+            limits: p.limits,
+            expenses: expenses,
+            notes: notes,
+            incomes: p.incomes[monthKey] || [],
+            goals: p.goals
+        };
+
+        const prompt = buildPrompt(data, monthName);
+
+        navigator.clipboard.writeText(prompt).then(() => {
+            alert('✅ Промт с данными скопирован в буфер обмена!\n\nТеперь открой чат с ИИ-экспертом и вставь его туда (Ctrl+V).');
+        }).catch(() => {
+            const blob = new Blob([prompt], {type: 'text/plain'});
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `budget-analysis-${monthKey}-${state.currentProfile}.txt`;
+            a.click();
+            URL.revokeObjectURL(url);
+            alert('Не удалось скопировать автоматически. Файл с промтом скачан — открой его и скопируй текст в чат.');
+        });
+    });
+
+    // ============================================================
+    // ПРЕДПРОСМОТР ПРОМТА
+    // ============================================================
+    document.getElementById('btnShowPrompt').addEventListener('click', () => {
+        const now = new Date();
+        const monthName = now.toLocaleString('ru', { month: 'long', year: 'numeric' });
+        const preview = `Ты — финансовый эксперт и наставник по личному бюджету. Твоя задача — проанализировать мои расходы за ${monthName} и дать честную, но справедливую оценку. Не сглаживай углы, но и не перегибай: критика должна быть аргументированной, профессиональной и привязанной к цифрам. Если я трачу деньги неэффективно — скажи прямо, где именно и почему. Если мои решения разумны — признай это. Твоя цель — помочь мне достичь финансовых целей, а не просто перечислить ошибки.
+
+КОНТЕКСТ:
+- Это бюджет одного члена семьи.
+- Категории расходов: ...
+- Лимиты по категориям: ...
+- Доходы за месяц: ...
+- Цели накоплений: ...
+
+ДАННЫЕ О РАСХОДАХ (JSON):
+{ ... }
+
+ЧТО НУЖНО СДЕЛАТЬ:
+1. Посчитай общую сумму расходов за месяц и сравни с доходами.
+2. По каждой категории: сравни фактические расходы с лимитом.
+3. Проанализируй заметки к тратам.
+4. Оцени, насколько текущий темп накоплений соответствует целям.
+5. Дай 3–5 конкретных рекомендаций на следующий месяц.
+6. Отметь, какие категории стоит пересмотреть.
+
+ФОРМАТ ОТВЕТА:
+- Краткое резюме.
+- Таблица: категория → факт → лимит → статус.
+- Разбор заметок и импульсивных трат.
+- Прогресс по целям.
+- 3–5 рекомендаций.
+- Итоговая оценка.`;
+        document.getElementById('promptPreview').value = preview;
+        openModal('promptModal');
+    });
+
+    document.getElementById('btnCopyPrompt').addEventListener('click', () => {
+        const text = document.getElementById('promptPreview').value;
+        navigator.clipboard.writeText(text).then(() => {
+            alert('Промт скопирован!');
+            closeModal('promptModal');
+        });
+    });
+
+    // ============================================================
+    // ЗАПУСК
+    // ============================================================
+    renderWeek();
+</script>
+</body>
+</html>
