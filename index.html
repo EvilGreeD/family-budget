@@ -183,6 +183,8 @@
         <button class="btn btn-secondary" id="btnAddCategory">+ Категория</button>
         <button class="btn btn-primary" id="btnAddGoal">🎯 Новая цель</button>
         <button class="btn btn-secondary" id="btnExport">📤 Экспорт для анализа</button>
+        <button class="btn btn-secondary" id="btnIncomeHistory">📜 История доходов</button>
+        <button class="btn btn-secondary" id="btnTotalStats">📈 Общая статистика</button>
     </div>
 
     <div class="card" style="padding: 14px 20px; background: var(--bg); border: 1px dashed var(--border);">
@@ -346,6 +348,27 @@
         </div>
     </div>
 </div>
+<!-- Модалка: История доходов -->
+<div class="modal-overlay" id="incomeHistoryModal">
+    <div class="modal" style="max-width: 600px;">
+        <h3>📜 История доходов</h3>
+        <div id="incomeHistoryList" style="max-height: 400px; overflow-y: auto;"></div>
+        <div class="modal-actions">
+            <button class="btn btn-secondary" onclick="closeModal('incomeHistoryModal')">Закрыть</button>
+        </div>
+    </div>
+</div>
+
+<!-- Модалка: Общая статистика -->
+<div class="modal-overlay" id="totalStatsModal">
+    <div class="modal" style="max-width: 600px;">
+        <h3>📈 Общая статистика за всё время</h3>
+        <div id="totalStatsContent"></div>
+        <div class="modal-actions">
+            <button class="btn btn-secondary" onclick="closeModal('totalStatsModal')">Закрыть</button>
+        </div>
+    </div>
+</div>
 
 <!-- Firebase SDK -->
 <script type="module">
@@ -380,14 +403,14 @@
     // ДАННЫЕ
     // ============================================================
     const defaultProfileData = () => ({
-        categories: ['Аренда', 'Коммунальные', 'Кредиты', 'Транспорт', 'Еда'],
-        limits: { 'Аренда': 0, 'Коммунальные': 0, 'Кредиты': 0, 'Транспорт': 0, 'Еда': 0 },
-        recurring: {},
-        expenses: {},
-        notes: {},
-        incomes: {},
-        goals: { personal: [], shared: [] }
-    });
+    categories: ['Аренда', 'Коммунальные', 'Кредиты', 'Транспорт', 'Еда'],
+    limits: {}, // { '2026-11': { 'Еда': 5000 }, '2026-12': {...} }
+    recurring: {},
+    expenses: {},
+    notes: {},
+    incomes: {},
+    goals: { personal: [], shared: [] }
+});
 
     const state = {
         currentProfile: 'mark',
@@ -600,139 +623,117 @@
     // ============================================================
     // СТАТИСТИКА
     // ============================================================
-    function renderMonthlyStats() {
-        const profile = getProfileData();
-        const now = new Date();
-        const monthKey = formatMonthKey(now);
-        const m = now.getMonth(), y = now.getFullYear();
+    function getDisplayedMonth() {
+    // Месяц, который открыт в таблице (по первому дню недели)
+    const d = state.currentWeekStart;
+    return { month: d.getMonth(), year: d.getFullYear(), key: formatMonthKey(d) };
+}
 
-        const incomes = profile.incomes[monthKey] || [];
-        const totalIncome = incomes.reduce((s,i) => s+i.amount, 0);
+function renderMonthlyStats() {
+    const profile = getProfileData();
+    const { month: m, year: y, key: monthKey } = getDisplayedMonth();
 
-        let totalExpense = 0;
-        const catTotals = {};
-        profile.categories.forEach(c => catTotals[c] = 0);
+    const incomes = profile.incomes[monthKey] || [];
+    const totalIncome = incomes.reduce((s,i) => s+i.amount, 0);
 
-        Object.keys(profile.expenses).forEach(dateKey => {
-            const d = new Date(dateKey);
-            if (d.getMonth() === m && d.getFullYear() === y) {
-                Object.entries(profile.expenses[dateKey]).forEach(([cat,val]) => {
-                    totalExpense += val;
-                    catTotals[cat] = (catTotals[cat]||0) + val;
-                });
-            }
-        });
+    let totalExpense = 0;
+    const catTotals = {};
+    profile.categories.forEach(c => catTotals[c] = 0);
 
-        const balance = totalIncome - totalExpense;
-        document.getElementById('statIncome').textContent = totalIncome.toLocaleString('ru')+' ₽';
-        document.getElementById('statExpense').textContent = totalExpense.toLocaleString('ru')+' ₽';
-        const balEl = document.getElementById('statBalance');
-        balEl.textContent = balance.toLocaleString('ru')+' ₽';
-        balEl.style.color = balance >= 0 ? 'var(--success)' : 'var(--danger)';
+    Object.keys(profile.expenses).forEach(dateKey => {
+        const d = new Date(dateKey);
+        if (d.getMonth() === m && d.getFullYear() === y) {
+            Object.entries(profile.expenses[dateKey]).forEach(([cat,val]) => {
+                totalExpense += val;
+                catTotals[cat] = (catTotals[cat]||0) + val;
+            });
+        }
+    });
 
-        let html = '';
-        Object.entries(catTotals).sort((a,b)=>b[1]-a[1]).forEach(([cat,val]) => {
-            if (val > 0) {
-                html += `<div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--border);padding:4px 0;">
-                    <span>${cat}</span><span style="font-weight:600;">${val.toLocaleString('ru')} ₽</span></div>`;
-            }
-        });
-        document.getElementById('categoryBreakdown').innerHTML = html || '<div style="opacity:0.5;">Нет расходов</div>';
-    }
+    const balance = totalIncome - totalExpense;
+    document.getElementById('statIncome').textContent = totalIncome.toLocaleString('ru')+' ₽';
+    document.getElementById('statExpense').textContent = totalExpense.toLocaleString('ru')+' ₽';
+    const balEl = document.getElementById('statBalance');
+    balEl.textContent = balance.toLocaleString('ru')+' ₽';
+    balEl.style.color = balance >= 0 ? 'var(--success)' : 'var(--danger)';
+
+    // Заголовок статистики — чтобы было видно, за какой месяц
+    const monthName = new Date(y, m, 1).toLocaleString('ru', { month: 'long', year: 'numeric' });
+    const statsHeader = document.querySelector('#monthlyStats').closest('.card').querySelector('h3');
+    statsHeader.textContent = `📊 Статистика за ${monthName}`;
+
+    let html = '';
+    Object.entries(catTotals).sort((a,b)=>b[1]-a[1]).forEach(([cat,val]) => {
+        if (val > 0) {
+            html += `<div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--border);padding:4px 0;">
+                <span>${cat}</span><span style="font-weight:600;">${val.toLocaleString('ru')} ₽</span></div>`;
+        }
+    });
+    document.getElementById('categoryBreakdown').innerHTML = html || '<div style="opacity:0.5;">Нет расходов в этом месяце</div>';
+}
 
     // ============================================================
     // КАТЕГОРИИ
     // ============================================================
     function renderCategoryList() {
-        const profile = getProfileData();
-        const list = document.getElementById('categoryList');
-        if (profile.categories.length === 0) {
-            list.innerHTML = '<span style="opacity:0.5;font-size:14px;">Нет категорий</span>';
-            return;
-        }
-
-        const now = new Date();
-        const m = now.getMonth(), y = now.getFullYear();
-        const catSpent = {};
-        Object.keys(profile.expenses).forEach(dk => {
-            const d = new Date(dk);
-            if (d.getMonth() === m && d.getFullYear() === y) {
-                Object.entries(profile.expenses[dk]).forEach(([c,v]) => {
-                    catSpent[c] = (catSpent[c]||0) + v;
-                });
-            }
-        });
-
-        list.innerHTML = profile.categories.map(cat => {
-            const limit = profile.limits[cat] || 0;
-            const spent = catSpent[cat] || 0;
-            const pct = limit > 0 ? Math.min(100, (spent/limit)*100) : 0;
-            let colorClass = 'green';
-            if (pct >= 100) colorClass = 'red';
-            else if (pct >= 80) colorClass = 'yellow';
-
-            const rec = profile.recurring[cat] || {};
-            const recBadge = rec.enabled
-                ? `<span class="recurring-badge" onclick="openRecurring('${cat}')">🔁 ${rec.amount} ₽ · ${rec.day} число</span>`
-                : `<span class="recurring-badge inactive" onclick="openRecurring('${cat}')">🔁 Настроить</span>`;
-
-            return `<div class="category-row">
-                <span class="cat-name">${cat}</span>
-                <input type="number" class="limit-input" min="0" step="100"
-                    value="${limit||''}" placeholder="Лимит"
-                    data-category="${cat}" onchange="setLimit('${cat}', this.value)">
-                <div class="limit-bar">
-                    <div class="limit-fill ${colorClass}" style="width:${pct}%"></div>
-                </div>
-                <span style="font-size:12px;min-width:80px;text-align:right;">
-                    ${spent.toLocaleString('ru')}${limit?' / '+limit.toLocaleString('ru'):''} ₽
-                </span>
-                ${recBadge}
-                <button class="btn btn-secondary btn-sm" onclick="removeCategory('${cat}')">✕</button>
-            </div>`;
-        }).join('');
+    const profile = getProfileData();
+    const list = document.getElementById('categoryList');
+    if (profile.categories.length === 0) {
+        list.innerHTML = '<span style="opacity:0.5;font-size:14px;">Нет категорий</span>';
+        return;
     }
 
-    window.setLimit = function(cat, val) {
-        getProfileData().limits[cat] = Number(val) || 0;
-        scheduleSave();
-        renderCategoryList();
-    };
+    const { month: m, year: y, key: monthKey } = getDisplayedMonth();
 
-    window.openRecurring = function(cat) {
-        state.editingRecurring = cat;
-        const rec = getProfileData().recurring[cat] || {};
-        document.getElementById('recurringCategoryName').textContent = `Категория: ${cat}`;
-        document.getElementById('recurringEnabled').checked = !!rec.enabled;
-        document.getElementById('recurringAmount').value = rec.amount || '';
-        document.getElementById('recurringDay').value = rec.day || '';
-        openModal('recurringModal');
-    };
-
-    document.getElementById('confirmRecurring').addEventListener('click', () => {
-        const cat = state.editingRecurring;
-        const enabled = document.getElementById('recurringEnabled').checked;
-        const amount = Number(document.getElementById('recurringAmount').value);
-        const day = Number(document.getElementById('recurringDay').value);
-        if (enabled && (!amount || !day || day < 1 || day > 28)) {
-            alert('Укажи сумму и день (1–28)'); return;
+    // Расходы за выбранный месяц
+    const catSpent = {};
+    Object.keys(profile.expenses).forEach(dk => {
+        const d = new Date(dk);
+        if (d.getMonth() === m && d.getFullYear() === y) {
+            Object.entries(profile.expenses[dk]).forEach(([c,v]) => {
+                catSpent[c] = (catSpent[c]||0) + v;
+            });
         }
-        getProfileData().recurring[cat] = { enabled, amount, day };
-        scheduleSave();
-        closeModal('recurringModal');
-        renderCategoryList();
-        renderWeek();
     });
 
-    window.removeCategory = function(cat) {
-        if (!confirm(`Удалить категорию «${cat}»?`)) return;
-        const p = getProfileData();
-        p.categories = p.categories.filter(c => c !== cat);
-        delete p.limits[cat];
-        delete p.recurring[cat];
-        scheduleSave();
-        renderWeek();
-    };
+    list.innerHTML = profile.categories.map(cat => {
+        const limit = (profile.limits[monthKey] && profile.limits[monthKey][cat]) || 0;
+        const spent = catSpent[cat] || 0;
+        const pct = limit > 0 ? Math.min(100, (spent/limit)*100) : 0;
+        let colorClass = 'green';
+        if (pct >= 100) colorClass = 'red';
+        else if (pct >= 80) colorClass = 'yellow';
+
+        const rec = profile.recurring[cat] || {};
+        const recBadge = rec.enabled
+            ? `<span class="recurring-badge" onclick="openRecurring('${cat}')">🔁 ${rec.amount} ₽ · ${rec.day} число</span>`
+            : `<span class="recurring-badge inactive" onclick="openRecurring('${cat}')">🔁 Настроить</span>`;
+
+        return `<div class="category-row">
+            <span class="cat-name">${cat}</span>
+            <input type="number" class="limit-input" min="0" step="100"
+                value="${limit||''}" placeholder="Лимит"
+                data-category="${cat}" onchange="setLimit('${cat}', this.value)">
+            <div class="limit-bar">
+                <div class="limit-fill ${colorClass}" style="width:${pct}%"></div>
+            </div>
+            <span style="font-size:12px;min-width:80px;text-align:right;">
+                ${spent.toLocaleString('ru')}${limit?' / '+limit.toLocaleString('ru'):''} ₽
+            </span>
+            ${recBadge}
+            <button class="btn btn-secondary btn-sm" onclick="removeCategory('${cat}')">✕</button>
+        </div>`;
+    }).join('');
+}
+
+window.setLimit = function(cat, val) {
+    const p = getProfileData();
+    const { key: monthKey } = getDisplayedMonth();
+    if (!p.limits[monthKey]) p.limits[monthKey] = {};
+    p.limits[monthKey][cat] = Number(val) || 0;
+    scheduleSave();
+    renderCategoryList();
+};
 
     // ============================================================
     // ЦЕЛИ
@@ -1054,7 +1055,77 @@ ${JSON.stringify(data, null, 2)}
             showScreen('auth');
         }
     });
+// История доходов
+document.getElementById('btnIncomeHistory').addEventListener('click', () => {
+    const p = getProfileData();
+    const allIncomes = [];
+    Object.entries(p.incomes).forEach(([monthKey, list]) => {
+        list.forEach(inc => {
+            allIncomes.push({ ...inc, monthKey });
+        });
+    });
+    allIncomes.sort((a, b) => new Date(b.date) - new Date(a.date));
 
+    const container = document.getElementById('incomeHistoryList');
+    if (allIncomes.length === 0) {
+        container.innerHTML = '<div class="empty-state">Пока нет пополнений</div>';
+    } else {
+        container.innerHTML = allIncomes.map(inc => {
+            const d = new Date(inc.date);
+            const dateStr = d.toLocaleString('ru', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+            return `<div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);gap:12px;">
+                <div>
+                    <div style="font-weight:600;">${inc.comment || 'Пополнение'}</div>
+                    <div style="font-size:12px;opacity:0.6;">${dateStr}</div>
+                </div>
+                <div style="font-weight:700;color:var(--success);white-space:nowrap;">+${inc.amount.toLocaleString('ru')} ₽</div>
+            </div>`;
+        }).join('');
+    }
+    openModal('incomeHistoryModal');
+});
+
+// Общая статистика
+document.getElementById('btnTotalStats').addEventListener('click', () => {
+    const p = getProfileData();
+    let totalIncome = 0, totalExpense = 0;
+    const catTotals = {};
+
+    Object.values(p.incomes).forEach(list => {
+        list.forEach(inc => { totalIncome += inc.amount; });
+    });
+    Object.keys(p.expenses).forEach(dateKey => {
+        Object.entries(p.expenses[dateKey]).forEach(([cat, val]) => {
+            totalExpense += val;
+            catTotals[cat] = (catTotals[cat]||0) + val;
+        });
+    });
+
+    const balance = totalIncome - totalExpense;
+    let html = `
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px;">
+            <div style="background:var(--bg);padding:14px;border-radius:8px;text-align:center;">
+                <div style="font-size:12px;opacity:0.7;">Доходы</div>
+                <div style="font-size:18px;font-weight:700;color:var(--success);">${totalIncome.toLocaleString('ru')} ₽</div>
+            </div>
+            <div style="background:var(--bg);padding:14px;border-radius:8px;text-align:center;">
+                <div style="font-size:12px;opacity:0.7;">Расходы</div>
+                <div style="font-size:18px;font-weight:700;color:var(--danger);">${totalExpense.toLocaleString('ru')} ₽</div>
+            </div>
+            <div style="background:var(--bg);padding:14px;border-radius:8px;text-align:center;">
+                <div style="font-size:12px;opacity:0.7;">Остаток</div>
+                <div style="font-size:18px;font-weight:700;color:${balance>=0?'var(--success)':'var(--danger)'};">${balance.toLocaleString('ru')} ₽</div>
+            </div>
+        </div>
+        <div style="font-size:13px;opacity:0.7;margin-bottom:8px;">Расходы по категориям за всё время:</div>
+    `;
+    Object.entries(catTotals).sort((a,b)=>b[1]-a[1]).forEach(([cat,val]) => {
+        html += `<div style="display:flex;justify-content:space-between;border-bottom:1px solid var(--border);padding:6px 0;">
+            <span>${cat}</span><span style="font-weight:600;">${val.toLocaleString('ru')} ₽</span></div>`;
+    });
+    document.getElementById('totalStatsContent').innerHTML = html;
+    openModal('totalStatsModal');
+});
     // Стартовый экран
     showScreen('loading');
 </script>
