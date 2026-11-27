@@ -33,6 +33,9 @@
         .theme-toggle { background: var(--card-bg); border: 1px solid var(--border);
             color: var(--text); padding: 8px 16px; border-radius: 8px; cursor: pointer;
             font-size: 14px; box-shadow: var(--shadow); }
+        .logout-btn { background: var(--card-bg); border: 1px solid var(--danger);
+            color: var(--danger); padding: 8px 16px; border-radius: 8px; cursor: pointer;
+            font-size: 14px; }
 
         .card { background: var(--card-bg); border-radius: 12px; padding: 20px;
             margin-bottom: 16px; box-shadow: var(--shadow); }
@@ -44,7 +47,6 @@
         .btn-secondary { background: var(--card-bg); color: var(--text);
             border: 1px solid var(--border); }
         .btn-success { background: var(--success); color: white; }
-        .btn-warning { background: var(--warning); color: white; }
         .btn-sm { padding: 4px 10px; font-size: 12px; border-radius: 6px; }
 
         .table-wrapper { overflow-x: auto; margin-top: 12px; border-radius: 8px;
@@ -128,16 +130,52 @@
         .total-row td { font-weight: 700; border-top: 2px solid var(--accent); background: var(--bg); }
         .section-header { display: flex; justify-content: space-between; align-items: center;
             margin-bottom: 8px; flex-wrap: wrap; gap: 8px; }
+
+        /* Экран входа */
+        .auth-screen { display: flex; justify-content: center; align-items: center;
+            min-height: 80vh; }
+        .auth-box { background: var(--card-bg); padding: 32px; border-radius: 14px;
+            box-shadow: var(--shadow); width: 100%; max-width: 400px; }
+        .auth-box h2 { margin-bottom: 20px; text-align: center; }
+        .auth-box input { width: 100%; padding: 12px; margin-bottom: 14px;
+            border: 1px solid var(--border); border-radius: 8px;
+            background: var(--input-bg); color: var(--text); font-size: 15px; }
+        .auth-box input:focus { outline: none; border-color: var(--accent); }
+        .auth-box button { width: 100%; }
+        .auth-error { color: var(--danger); font-size: 13px; margin-bottom: 12px;
+            display: none; }
+        .loading { text-align: center; padding: 60px; opacity: 0.6; }
     </style>
 </head>
 <body>
-<div class="app">
+
+<!-- Экран входа -->
+<div id="authScreen" class="auth-screen" style="display:none;">
+    <div class="auth-box">
+        <h2>🔐 Вход в семейный бюджет</h2>
+        <div class="auth-error" id="authError"></div>
+        <input type="email" id="loginEmail" placeholder="Email" autocomplete="username">
+        <input type="password" id="loginPassword" placeholder="Пароль" autocomplete="current-password">
+        <button class="btn btn-primary" id="btnLogin">Войти</button>
+    </div>
+</div>
+
+<!-- Экран загрузки -->
+<div id="loadingScreen" class="loading" style="display:none;">
+    Загрузка данных...
+</div>
+
+<!-- Основное приложение -->
+<div class="app" id="mainApp" style="display:none;">
     <div class="top-bar">
         <div class="profile-switch">
             <button class="profile-btn active" data-profile="mark">Марк</button>
             <button class="profile-btn" data-profile="angelica">Анжелика</button>
         </div>
-        <button class="theme-toggle" id="themeToggle">🌙 Тёмная тема</button>
+        <div style="display:flex; gap:8px; align-items:center;">
+            <button class="theme-toggle" id="themeToggle">🌙 Тёмная тема</button>
+            <button class="logout-btn" id="btnLogout">Выйти</button>
+        </div>
     </div>
 
     <div class="action-buttons">
@@ -150,7 +188,7 @@
     <div class="card" style="padding: 14px 20px; background: var(--bg); border: 1px dashed var(--border);">
         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
             <div style="font-size: 13px; opacity: 0.8;">
-                💡 <strong>Как получить анализ расходов:</strong> нажми «Экспорт для анализа» — в буфер обмена скопируется готовый промт для ИИ-эксперта. Вставь его в чат вместе с данными (или вместо них, если данные уже внутри).
+                💡 <strong>Как получить анализ расходов:</strong> нажми «Экспорт для анализа» — в буфер обмена скопируется готовый промт для ИИ-эксперта.
             </div>
             <button class="btn btn-secondary btn-sm" id="btnShowPrompt">Показать промт</button>
         </div>
@@ -254,9 +292,6 @@
         <input type="number" id="recurringAmount" placeholder="15000" min="0">
         <label>День месяца (1–28)</label>
         <input type="number" id="recurringDay" placeholder="5" min="1" max="28">
-        <p style="font-size: 12px; opacity: 0.6; margin-bottom: 12px;">
-            При открытии недели, содержащей этот день, сумма подставится в ячейку. Её можно будет изменить вручную.
-        </p>
         <div class="modal-actions">
             <button class="btn btn-secondary" onclick="closeModal('recurringModal')">Отмена</button>
             <button class="btn btn-primary" id="confirmRecurring">Сохранить</button>
@@ -286,7 +321,7 @@
     </div>
 </div>
 
-<!-- Модалка: Заметка к трате -->
+<!-- Модалка: Заметка -->
 <div class="modal-overlay" id="noteModal">
     <div class="modal">
         <h3>📝 Заметка к трате</h3>
@@ -304,9 +339,6 @@
 <div class="modal-overlay" id="promptModal">
     <div class="modal" style="max-width: 600px;">
         <h3>📋 Промт для ИИ-эксперта</h3>
-        <p style="font-size: 13px; opacity: 0.7; margin-bottom: 12px;">
-            Скопируй этот текст и отправь его в чат с ИИ. Данные о расходах подставятся автоматически при нажатии «Экспорт для анализа».
-        </p>
         <textarea id="promptPreview" rows="14" style="width:100%; font-size:12px; font-family:monospace; padding:10px; border-radius:8px; border:1px solid var(--border); background:var(--input-bg); color:var(--text);" readonly></textarea>
         <div class="modal-actions">
             <button class="btn btn-secondary" onclick="closeModal('promptModal')">Закрыть</button>
@@ -315,10 +347,48 @@
     </div>
 </div>
 
-<script>
+<!-- Firebase SDK -->
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged }
+        from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc }
+        from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+  
+    const firebaseConfig = {
+  apiKey: "AIzaSyBKgaGslREpP4kqyu_hcOw5xdQSvGyCdqM",
+  authDomain: "family-budget-a1fe6.firebaseapp.com",
+  databaseURL: "https://family-budget-a1fe6-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "family-budget-a1fe6",
+  storageBucket: "family-budget-a1fe6.firebasestorage.app",
+  messagingSenderId: "1007435384092",
+  appId: "1:1007435384092:web:53ec4af7edee772ce526d9"
+};
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+
+    const EMAIL_TO_PROFILE = {
+        "kramdogvein@gmail.com": "mark",
+        "moonlight.sss1711@gmail.com": "angelica"
+    };
+
     // ============================================================
     // ДАННЫЕ
     // ============================================================
+    const defaultProfileData = () => ({
+        categories: ['Аренда', 'Коммунальные', 'Кредиты', 'Транспорт', 'Еда'],
+        limits: { 'Аренда': 0, 'Коммунальные': 0, 'Кредиты': 0, 'Транспорт': 0, 'Еда': 0 },
+        recurring: {},
+        expenses: {},
+        notes: {},
+        incomes: {},
+        goals: { personal: [], shared: [] }
+    });
+
     const state = {
         currentProfile: 'mark',
         theme: 'light',
@@ -326,25 +396,11 @@
         editingNote: null,
         editingRecurring: null,
         data: {
-            mark: {
-                categories: ['Аренда', 'Коммунальные', 'Кредиты', 'Транспорт', 'Еда'],
-                limits: { 'Аренда': 0, 'Коммунальные': 0, 'Кредиты': 0, 'Транспорт': 0, 'Еда': 0 },
-                recurring: {},
-                expenses: {},
-                notes: {},
-                incomes: {},
-                goals: { personal: [], shared: [] }
-            },
-            angelica: {
-                categories: ['Аренда', 'Коммунальные', 'Кредиты', 'Транспорт', 'Еда'],
-                limits: { 'Аренда': 0, 'Коммунальные': 0, 'Кредиты': 0, 'Транспорт': 0, 'Еда': 0 },
-                recurring: {},
-                expenses: {},
-                notes: {},
-                incomes: {},
-                goals: { personal: [], shared: [] }
-            }
-        }
+            mark: defaultProfileData(),
+            angelica: defaultProfileData()
+        },
+        currentUser: null,
+        saveTimer: null
     };
 
     // ============================================================
@@ -390,6 +446,7 @@
             p.expenses[dateKey][category] = Number(value);
         }
         if (Object.keys(p.expenses[dateKey] || {}).length === 0) delete p.expenses[dateKey];
+        scheduleSave();
     }
     function getNoteKey(dateKey, category) { return `${dateKey}_${category}`; }
     function getNote(dateKey, category) {
@@ -400,6 +457,49 @@
         const key = getNoteKey(dateKey, category);
         if (text.trim()) p.notes[key] = text.trim();
         else delete p.notes[key];
+        scheduleSave();
+    }
+
+    // ============================================================
+    // СОХРАНЕНИЕ В FIRESTORE (с задержкой, чтобы не спамить)
+    // ============================================================
+    function scheduleSave() {
+        if (state.saveTimer) clearTimeout(state.saveTimer);
+        state.saveTimer = setTimeout(saveToFirestore, 600);
+    }
+
+    async function saveToFirestore() {
+        if (!state.currentUser) return;
+        try {
+            const docRef = doc(db, "budgets", state.currentProfile);
+            await setDoc(docRef, state.data[state.currentProfile], { merge: true });
+        } catch (e) {
+            console.error("Ошибка сохранения:", e);
+        }
+    }
+
+    // ============================================================
+    // ЗАГРУЗКА ИЗ FIRESTORE
+    // ============================================================
+    async function loadFromFirestore() {
+        try {
+            const docRef = doc(db, "budgets", state.currentProfile);
+            const snap = await getDoc(docRef);
+            if (snap.exists()) {
+                const loaded = snap.data();
+                state.data[state.currentProfile] = {
+                    ...defaultProfileData(),
+                    ...loaded
+                };
+            } else {
+                // Первый вход — создаём документ с дефолтными данными
+                await setDoc(docRef, defaultProfileData());
+                state.data[state.currentProfile] = defaultProfileData();
+            }
+        } catch (e) {
+            console.error("Ошибка загрузки:", e);
+            alert("Не удалось загрузить данные. Проверь правила Firestore и интернет.");
+        }
     }
 
     // ============================================================
@@ -541,7 +641,7 @@
     }
 
     // ============================================================
-    // КАТЕГОРИИ + ЛИМИТЫ + ПОВТОРЯЮЩИЕСЯ
+    // КАТЕГОРИИ
     // ============================================================
     function renderCategoryList() {
         const profile = getProfileData();
@@ -593,12 +693,13 @@
         }).join('');
     }
 
-    function setLimit(cat, val) {
+    window.setLimit = function(cat, val) {
         getProfileData().limits[cat] = Number(val) || 0;
+        scheduleSave();
         renderCategoryList();
-    }
+    };
 
-    function openRecurring(cat) {
+    window.openRecurring = function(cat) {
         state.editingRecurring = cat;
         const rec = getProfileData().recurring[cat] || {};
         document.getElementById('recurringCategoryName').textContent = `Категория: ${cat}`;
@@ -606,7 +707,7 @@
         document.getElementById('recurringAmount').value = rec.amount || '';
         document.getElementById('recurringDay').value = rec.day || '';
         openModal('recurringModal');
-    }
+    };
 
     document.getElementById('confirmRecurring').addEventListener('click', () => {
         const cat = state.editingRecurring;
@@ -617,19 +718,21 @@
             alert('Укажи сумму и день (1–28)'); return;
         }
         getProfileData().recurring[cat] = { enabled, amount, day };
+        scheduleSave();
         closeModal('recurringModal');
         renderCategoryList();
         renderWeek();
     });
 
-    function removeCategory(cat) {
+    window.removeCategory = function(cat) {
         if (!confirm(`Удалить категорию «${cat}»?`)) return;
         const p = getProfileData();
         p.categories = p.categories.filter(c => c !== cat);
         delete p.limits[cat];
         delete p.recurring[cat];
+        scheduleSave();
         renderWeek();
-    }
+    };
 
     // ============================================================
     // ЦЕЛИ
@@ -660,28 +763,22 @@
         </div>`;
     }
 
-    function addToGoal(type, index) {
+    window.addToGoal = function(type, index) {
         const amount = Number(prompt('Сколько добавить к цели?', '1000'));
         if (!amount || amount <= 0) return;
         const p = getProfileData();
         p.goals[type][index].saved += amount;
-        if (type === 'shared') {
-            const other = state.currentProfile === 'mark' ? 'angelica' : 'mark';
-            state.data[other].goals.shared = JSON.parse(JSON.stringify(p.goals.shared));
-        }
+        scheduleSave();
         renderGoals();
-    }
+    };
 
-    function removeGoal(type, index) {
+    window.removeGoal = function(type, index) {
         if (!confirm('Удалить цель?')) return;
         const p = getProfileData();
         p.goals[type].splice(index, 1);
-        if (type === 'shared') {
-            const other = state.currentProfile === 'mark' ? 'angelica' : 'mark';
-            state.data[other].goals.shared = JSON.parse(JSON.stringify(p.goals.shared));
-        }
+        scheduleSave();
         renderGoals();
-    }
+    };
 
     document.getElementById('btnAddGoal').addEventListener('click', () => {
         document.getElementById('goalTitle').value = '';
@@ -699,10 +796,7 @@
 
         const p = getProfileData();
         p.goals[type].push({ title, target, saved });
-        if (type === 'shared') {
-            const other = state.currentProfile === 'mark' ? 'angelica' : 'mark';
-            state.data[other].goals.shared = JSON.parse(JSON.stringify(p.goals.shared));
-        }
+        scheduleSave();
         closeModal('goalModal');
         renderGoals();
     });
@@ -711,10 +805,11 @@
     // ПЕРЕКЛЮЧЕНИЕ ПРОФИЛЯ
     // ============================================================
     document.querySelectorAll('.profile-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', async () => {
             document.querySelectorAll('.profile-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             state.currentProfile = btn.dataset.profile;
+            await loadFromFirestore();
             renderWeek();
         });
     });
@@ -742,8 +837,8 @@
     // ============================================================
     // МОДАЛКИ
     // ============================================================
-    function openModal(id) { document.getElementById(id).classList.add('show'); }
-    function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+    window.openModal = function(id) { document.getElementById(id).classList.add('show'); };
+    window.closeModal = function(id) { document.getElementById(id).classList.remove('show'); };
     document.querySelectorAll('.modal-overlay').forEach(o => {
         o.addEventListener('click', e => { if (e.target === o) o.classList.remove('show'); });
     });
@@ -762,6 +857,7 @@
         const p = getProfileData();
         if (!p.incomes[monthKey]) p.incomes[monthKey] = [];
         p.incomes[monthKey].push({ amount, comment, date: new Date().toISOString() });
+        scheduleSave();
         closeModal('incomeModal');
         renderMonthlyStats();
     });
@@ -778,6 +874,7 @@
         if (p.categories.includes(name)) { alert('Уже есть'); return; }
         p.categories.push(name);
         p.limits[name] = 0;
+        scheduleSave();
         closeModal('categoryModal');
         renderWeek();
     });
@@ -791,7 +888,7 @@
     });
 
     // ============================================================
-    // ПОДСТАНОВКА ПОВТОРЯЮЩИХСЯ РАСХОДОВ
+    // ПОВТОРЯЮЩИЕСЯ РАСХОДЫ
     // ============================================================
     function applyRecurring() {
         const p = getProfileData();
@@ -810,7 +907,7 @@
     }
 
     // ============================================================
-    // ЭКСПОРТ ДЛЯ АНАЛИЗА
+    // ЭКСПОРТ
     // ============================================================
     function buildPrompt(data, monthName) {
         return `Ты — финансовый эксперт и наставник по личному бюджету. Твоя задача — проанализировать мои расходы за ${monthName} и дать честную, но справедливую оценку. Не сглаживай углы, но и не перегибай: критика должна быть аргументированной, профессиональной и привязанной к цифрам. Если я трачу деньги неэффективно — скажи прямо, где именно и почему. Если мои решения разумны — признай это. Твоя цель — помочь мне достичь финансовых целей, а не просто перечислить ошибки.
@@ -828,16 +925,16 @@ ${JSON.stringify(data, null, 2)}
 ЧТО НУЖНО СДЕЛАТЬ:
 1. Посчитай общую сумму расходов за месяц и сравни с доходами. Есть ли дефицит или профицит? Насколько устойчива ситуация?
 2. По каждой категории: сравни фактические расходы с лимитом. Где перерасход? Насколько он критичен? Где, наоборот, есть запас, который можно направить в накопления?
-3. Проанализируй заметки к тратам: какие импульсивные или необязательные расходы повторяются? Что можно сократить без потери качества жизни? Будь конкретен: не «меньше трать на еду», а «в такие-то дни были такие-то траты, их можно было избежать так-то».
-4. Оцени, насколько текущий темп накоплений соответствует целям (особенно крупным, вроде ПК за 200 000 ₽). Сколько месяцев потребуется при текущем подходе? Что нужно изменить, чтобы ускорить? Если целей несколько — расставь приоритеты.
-5. Дай 3–5 конкретных, выполнимых рекомендаций на следующий месяц. Каждая рекомендация должна быть привязана к моим категориям и цифрам, а не быть общим советом.
-6. Отметь, какие категории стоит пересмотреть: возможно, лимит слишком жёсткий (я постоянно вылезаю, и это создаёт стресс) или слишком свободный (можно урезать и направить в накопления). Будь справедлив: если перерасход объективен (рост цен, разовая необходимость) — скажи об этом.
+3. Проанализируй заметки к тратам: какие импульсивные или необязательные расходы повторяются? Что можно сократить без потери качества жизни? Будь конкретен.
+4. Оцени, насколько текущий темп накоплений соответствует целям (особенно крупным, вроде ПК за 200 000 ₽). Сколько месяцев потребуется при текущем подходе? Что нужно изменить, чтобы ускорить?
+5. Дай 3–5 конкретных, выполнимых рекомендаций на следующий месяц. Каждая рекомендация должна быть привязана к моим категориям и цифрам.
+6. Отметь, какие категории стоит пересмотреть: возможно, лимит слишком жёсткий или слишком свободный. Будь справедлив: если перерасход объективен — скажи об этом.
 
 ФОРМАТ ОТВЕТА:
-- Краткое резюме (3–4 предложения): общая картина, главный вывод.
-- Таблица: категория → факт → лимит → статус (в норме / перерасход / недобор) → комментарий.
-- Разбор заметок и импульсивных трат: что повторяется, что можно убрать.
-- Прогресс по целям: сколько осталось, сколько месяцев при текущем темпе, что мешает.
+- Краткое резюме (3–4 предложения).
+- Таблица: категория → факт → лимит → статус → комментарий.
+- Разбор заметок и импульсивных трат.
+- Прогресс по целям.
 - 3–5 рекомендаций с конкретными суммами или действиями.
 - Итоговая оценка: что я делаю хорошо, что стоит изменить в первую очередь.`;
     }
@@ -880,7 +977,7 @@ ${JSON.stringify(data, null, 2)}
         const prompt = buildPrompt(data, monthName);
 
         navigator.clipboard.writeText(prompt).then(() => {
-            alert('✅ Промт с данными скопирован в буфер обмена!\n\nТеперь открой чат с ИИ-экспертом и вставь его туда (Ctrl+V).');
+            alert('✅ Промт с данными скопирован в буфер обмена!\n\nВставь его в чат с ИИ-экспертом.');
         }).catch(() => {
             const blob = new Blob([prompt], {type: 'text/plain'});
             const url = URL.createObjectURL(blob);
@@ -889,43 +986,17 @@ ${JSON.stringify(data, null, 2)}
             a.download = `budget-analysis-${monthKey}-${state.currentProfile}.txt`;
             a.click();
             URL.revokeObjectURL(url);
-            alert('Не удалось скопировать автоматически. Файл с промтом скачан — открой его и скопируй текст в чат.');
+            alert('Файл с промтом скачан.');
         });
     });
 
-    // ============================================================
-    // ПРЕДПРОСМОТР ПРОМТА
-    // ============================================================
     document.getElementById('btnShowPrompt').addEventListener('click', () => {
         const now = new Date();
         const monthName = now.toLocaleString('ru', { month: 'long', year: 'numeric' });
-        const preview = `Ты — финансовый эксперт и наставник по личному бюджету. Твоя задача — проанализировать мои расходы за ${monthName} и дать честную, но справедливую оценку. Не сглаживай углы, но и не перегибай: критика должна быть аргументированной, профессиональной и привязанной к цифрам. Если я трачу деньги неэффективно — скажи прямо, где именно и почему. Если мои решения разумны — признай это. Твоя цель — помочь мне достичь финансовых целей, а не просто перечислить ошибки.
-
-КОНТЕКСТ:
-- Это бюджет одного члена семьи.
-- Категории расходов: ...
-- Лимиты по категориям: ...
-- Доходы за месяц: ...
-- Цели накоплений: ...
-
-ДАННЫЕ О РАСХОДАХ (JSON):
-{ ... }
-
-ЧТО НУЖНО СДЕЛАТЬ:
-1. Посчитай общую сумму расходов за месяц и сравни с доходами.
-2. По каждой категории: сравни фактические расходы с лимитом.
-3. Проанализируй заметки к тратам.
-4. Оцени, насколько текущий темп накоплений соответствует целям.
-5. Дай 3–5 конкретных рекомендаций на следующий месяц.
-6. Отметь, какие категории стоит пересмотреть.
-
-ФОРМАТ ОТВЕТА:
-- Краткое резюме.
-- Таблица: категория → факт → лимит → статус.
-- Разбор заметок и импульсивных трат.
-- Прогресс по целям.
-- 3–5 рекомендаций.
-- Итоговая оценка.`;
+        const preview = buildPrompt({
+            profile: '...', month: monthName, monthKey: '...',
+            categories: ['...'], limits: {}, expenses: {}, notes: {}, incomes: [], goals: {}
+        }, monthName);
         document.getElementById('promptPreview').value = preview;
         openModal('promptModal');
     });
@@ -939,9 +1010,53 @@ ${JSON.stringify(data, null, 2)}
     });
 
     // ============================================================
-    // ЗАПУСК
+    // АВТОРИЗАЦИЯ
     // ============================================================
-    renderWeek();
+    function showScreen(id) {
+        document.getElementById('authScreen').style.display = id === 'auth' ? 'flex' : 'none';
+        document.getElementById('loadingScreen').style.display = id === 'loading' ? 'block' : 'none';
+        document.getElementById('mainApp').style.display = id === 'main' ? 'block' : 'none';
+    }
+
+    document.getElementById('btnLogin').addEventListener('click', async () => {
+        const email = document.getElementById('loginEmail').value.trim();
+        const password = document.getElementById('loginPassword').value;
+        const errEl = document.getElementById('authError');
+        errEl.style.display = 'none';
+        try {
+            await signInWithEmailAndPassword(auth, email, password);
+        } catch (e) {
+            errEl.textContent = 'Ошибка входа: ' + (e.code === 'auth/invalid-credential'
+                ? 'неверный email или пароль' : e.message);
+            errEl.style.display = 'block';
+        }
+    });
+
+    document.getElementById('btnLogout').addEventListener('click', async () => {
+        await signOut(auth);
+    });
+
+    onAuthStateChanged(auth, async (user) => {
+        if (user) {
+            state.currentUser = user;
+            showScreen('loading');
+            // Определяем профиль по email
+            const profile = EMAIL_TO_PROFILE[user.email] || 'mark';
+            state.currentProfile = profile;
+            document.querySelectorAll('.profile-btn').forEach(b => {
+                b.classList.toggle('active', b.dataset.profile === profile);
+            });
+            await loadFromFirestore();
+            showScreen('main');
+            renderWeek();
+        } else {
+            state.currentUser = null;
+            showScreen('auth');
+        }
+    });
+
+    // Стартовый экран
+    showScreen('loading');
 </script>
 </body>
 </html>
