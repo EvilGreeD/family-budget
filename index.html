@@ -10,11 +10,13 @@
             --accent: #0071e3; --accent-hover: #0077ed; --danger: #ff3b30;
             --success: #34c759; --warning: #ff9500; --shadow: 0 2px 8px rgba(0,0,0,0.08);
             --input-bg: #ffffff;
+            --cat-selected: #e3f0ff;
         }
         body.dark {
             --bg: #000000; --card-bg: #1c1c1e; --text: #f5f5f7; --border: #38383a;
             --accent: #0a84ff; --accent-hover: #409cff; --shadow: 0 2px 8px rgba(0,0,0,0.5);
             --input-bg: #2c2c2e;
+            --cat-selected: #0a3a6b;
         }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -59,7 +61,8 @@
         th { background: var(--bg); font-weight: 600; font-size: 12px;
             text-transform: uppercase; letter-spacing: 0.3px; }
         td.category-name { text-align: left; font-weight: 500; white-space: nowrap;
-            min-width: 120px; }
+            min-width: 120px; cursor: pointer; }
+        tr.selected-category td { background: var(--cat-selected); }
         td input.expense-input { width: 90px; padding: 5px 4px; border: 1px solid transparent;
             border-radius: 6px; background: var(--input-bg); color: var(--text);
             text-align: center; font-size: 13px; transition: border 0.2s; }
@@ -155,7 +158,6 @@
 </head>
 <body>
 
-<!-- Экран входа -->
 <div id="authScreen" class="auth-screen" style="display:none;">
     <div class="auth-box">
         <h2>🔐 Вход в семейный бюджет</h2>
@@ -166,12 +168,8 @@
     </div>
 </div>
 
-<!-- Экран загрузки -->
-<div id="loadingScreen" class="loading" style="display:none;">
-    Загрузка данных...
-</div>
+<div id="loadingScreen" class="loading" style="display:none;">Загрузка данных...</div>
 
-<!-- Основное приложение -->
 <div class="app" id="mainApp" style="display:none;">
     <div class="top-bar">
         <div class="profile-switch">
@@ -248,7 +246,7 @@
     <div class="card">
         <div class="section-header">
             <h3>🎯 Цели накоплений</h3>
-            <span style="font-size: 12px; opacity: 0.6;">Личные цели видны только в профиле владельца. Общие цели видны обоим.</span>
+            <span style="font-size: 12px; opacity: 0.6;">Личные цели видны только в профиле владельца. Общие цели синхронизируются между профилями.</span>
         </div>
         <div class="goals-grid">
             <div>
@@ -267,6 +265,8 @@
 <div class="modal-overlay" id="incomeModal">
     <div class="modal">
         <h3>💰 Пополнить бюджет</h3>
+        <label>Месяц</label>
+        <input type="month" id="incomeMonth">
         <label>Сумма (₽)</label>
         <input type="number" id="incomeAmount" placeholder="30000" min="1">
         <label>Комментарий</label>
@@ -402,9 +402,9 @@
     <div class="modal" style="max-width: 600px;">
         <h3>📦 Архивы</h3>
         <div style="margin-bottom:16px;">
-            <div style="font-size:13px; opacity:0.7; margin-bottom:4px;">Занято в основном документе (приблизительно):</div>
+            <div style="font-size:13px; opacity:0.7; margin-bottom:4px;">Занято всеми документами профиля (приблизительно):</div>
             <div class="storage-bar"><div class="storage-fill" id="storageFill" style="width:0%"></div></div>
-            <div style="font-size:12px; opacity:0.6; margin-top:4px;" id="storageLabel">0 КБ из ~1024 КБ</div>
+            <div style="font-size:12px; opacity:0.6; margin-top:4px;" id="storageLabel">0 КБ</div>
         </div>
         <div style="margin-bottom:12px; display:flex; gap:8px; flex-wrap:wrap;">
             <select id="archiveYearSelect" class="limit-input" style="width:auto; padding:8px;"></select>
@@ -413,6 +413,17 @@
         <div id="archivesList" style="max-height:300px; overflow-y:auto;"></div>
         <div class="modal-actions">
             <button class="btn btn-secondary" onclick="closeModal('archivesModal')">Закрыть</button>
+        </div>
+    </div>
+</div>
+
+<!-- Модалка: Просмотр архива -->
+<div class="modal-overlay" id="archiveViewModal">
+    <div class="modal" style="max-width: 700px;">
+        <h3 id="archiveViewTitle">📦 Просмотр архива</h3>
+        <div id="archiveViewContent" style="max-height: 500px; overflow-y: auto;"></div>
+        <div class="modal-actions">
+            <button class="btn btn-secondary" onclick="closeModal('archiveViewModal')">Закрыть</button>
         </div>
     </div>
 </div>
@@ -438,7 +449,6 @@
     </div>
 </div>
 
-<!-- Firebase SDK -->
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
     import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged }
@@ -449,7 +459,6 @@
     const firebaseConfig = {
         apiKey: "AIzaSyBKgaGslREpP4kqyu_hcOw5xdQSvGyCdqM",
         authDomain: "family-budget-a1fe6.firebaseapp.com",
-        databaseURL: "https://family-budget-a1fe6-default-rtdb.europe-west1.firebasedatabase.app",
         projectId: "family-budget-a1fe6",
         storageBucket: "family-budget-a1fe6.firebasestorage.app",
         messagingSenderId: "1007435384092",
@@ -465,9 +474,6 @@
         "moonlight.sss1711@gmail.com": "angelica"
     };
 
-    // ============================================================
-    // ДАННЫЕ (новая структура: годы + архивы)
-    // ============================================================
     const defaultProfileData = () => ({
         categories: ['Аренда', 'Коммунальные', 'Кредиты', 'Транспорт', 'Еда'],
         limits: {},
@@ -493,9 +499,6 @@
         saveMainTimer: null
     };
 
-    // ============================================================
-    // УТИЛИТЫ ДАТ
-    // ============================================================
     function getMonday(date) {
         const d = new Date(date);
         const day = d.getDay();
@@ -519,20 +522,26 @@
     }
     const dayNames = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
 
-    // ============================================================
-    // ДОСТУП К ДАННЫМ
-    // ============================================================
     function getProfileData() { return state.data[state.currentProfile]; }
 
+    // Создаёт год, если его нет (только для записи)
     function getYearData(year) {
         const p = getProfileData();
         if (!p.years[year]) p.years[year] = { expenses: {}, notes: {}, incomes: {} };
         return p.years[year];
     }
 
+    // Читает год без создания
+    function peekYearData(year) {
+        const p = getProfileData();
+        return p.years[year] || { expenses: {}, notes: {}, incomes: {} };
+    }
+
     function getExpense(dateKey, category) {
         const year = Number(dateKey.slice(0, 4));
-        const y = getYearData(year);
+        const p = getProfileData();
+        const y = p.years[year];
+        if (!y) return 0;
         return (y.expenses[dateKey] && y.expenses[dateKey][category]) || 0;
     }
 
@@ -551,7 +560,9 @@
 
     function getNote(dateKey, category) {
         const year = Number(dateKey.slice(0, 4));
-        const y = getYearData(year);
+        const p = getProfileData();
+        const y = p.years[year];
+        if (!y) return '';
         return y.notes[`${dateKey}_${category}`] || '';
     }
 
@@ -566,7 +577,9 @@
 
     function getIncomes(monthKey) {
         const year = Number(monthKey.slice(0, 4));
-        const y = getYearData(year);
+        const p = getProfileData();
+        const y = p.years[year];
+        if (!y) return [];
         return y.incomes[monthKey] || [];
     }
 
@@ -578,21 +591,39 @@
     }
 
     // ============================================================
-    // СОХРАНЕНИЕ В FIRESTORE
+    // СОХРАНЕНИЕ (с фиксацией профиля)
     // ============================================================
     function scheduleSave() {
+        const profileKey = state.currentProfile;
         if (state.saveMainTimer) clearTimeout(state.saveMainTimer);
-        state.saveMainTimer = setTimeout(saveMainToFirestore, 600);
+        state.saveMainTimer = setTimeout(async () => {
+            if (!state.currentUser) return;
+            try {
+                const p = state.data[profileKey];
+                const mainRef = doc(db, "budgets", profileKey);
+                await setDoc(mainRef, {
+                    categories: p.categories,
+                    limits: p.limits,
+                    recurring: p.recurring,
+                    goals: p.goals,
+                    activeYear: p.activeYear
+                }, { merge: true });
+            } catch (e) {
+                console.error("Ошибка сохранения основного документа:", e);
+            }
+        }, 600);
     }
 
     function scheduleSaveYear(year) {
-        if (state.saveTimers[year]) clearTimeout(state.saveTimers[year]);
-        state.saveTimers[year] = setTimeout(async () => {
+        const profileKey = state.currentProfile;
+        const timerKey = `${profileKey}_${year}`;
+        if (state.saveTimers[timerKey]) clearTimeout(state.saveTimers[timerKey]);
+        state.saveTimers[timerKey] = setTimeout(async () => {
             if (!state.currentUser) return;
-            const p = state.data[state.currentProfile];
+            const p = state.data[profileKey];
             if (!p.years[year]) return;
             try {
-                const yearRef = doc(db, "budgets", state.currentProfile, "years", String(year));
+                const yearRef = doc(db, "budgets", profileKey, "years", String(year));
                 await setDoc(yearRef, p.years[year], { merge: true });
             } catch (e) {
                 console.error("Ошибка сохранения года:", e);
@@ -600,25 +631,8 @@
         }, 600);
     }
 
-    async function saveMainToFirestore() {
-        if (!state.currentUser) return;
-        try {
-            const p = state.data[state.currentProfile];
-            const mainRef = doc(db, "budgets", state.currentProfile);
-            await setDoc(mainRef, {
-                categories: p.categories,
-                limits: p.limits,
-                recurring: p.recurring,
-                goals: p.goals,
-                activeYear: p.activeYear
-            }, { merge: true });
-        } catch (e) {
-            console.error("Ошибка сохранения основного документа:", e);
-        }
-    }
-
     // ============================================================
-    // ЗАГРУЗКА ИЗ FIRESTORE + МИГРАЦИЯ
+    // ЗАГРУЗКА + МИГРАЦИЯ + СИНХРОНИЗАЦИЯ ЦЕЛЕЙ
     // ============================================================
     async function loadFromFirestore() {
         try {
@@ -634,7 +648,6 @@
                 p.goals = d.goals || { personal: [], shared: [] };
                 p.activeYear = d.activeYear || new Date().getFullYear();
 
-                // МИГРАЦИЯ СО СТАРОГО ФОРМАТА
                 if (d.expenses || d.notes || d.incomes) {
                     console.log('Обнаружен старый формат, мигрируем...');
                     const yearsMap = {};
@@ -679,19 +692,33 @@
                 p.activeYear = new Date().getFullYear();
             }
 
-            // Загружаем годы
             p.years = {};
             const yearsSnap = await getDocs(collection(db, "budgets", state.currentProfile, "years"));
-            yearsSnap.forEach(docSnap => {
-                p.years[docSnap.id] = docSnap.data();
-            });
+            yearsSnap.forEach(docSnap => { p.years[docSnap.id] = docSnap.data(); });
 
-            // Загружаем архивы (метаданные)
             p.archives = {};
             const archSnap = await getDocs(collection(db, "budgets", state.currentProfile, "archives"));
-            archSnap.forEach(docSnap => {
-                p.archives[docSnap.id] = docSnap.data();
-            });
+            archSnap.forEach(docSnap => { p.archives[docSnap.id] = docSnap.data(); });
+
+            // Синхронизация общих целей
+            const otherProfile = state.currentProfile === 'mark' ? 'angelica' : 'mark';
+            try {
+                const otherRef = doc(db, "budgets", otherProfile);
+                const otherSnap = await getDoc(otherRef);
+                if (otherSnap.exists()) {
+                    const otherGoals = otherSnap.data().goals || { personal: [], shared: [] };
+                    const myShared = p.goals.shared || [];
+                    const otherShared = otherGoals.shared || [];
+                    // Берём более полный список
+                    if (otherShared.length > myShared.length) {
+                        p.goals.shared = JSON.parse(JSON.stringify(otherShared));
+                    } else if (myShared.length > otherShared.length) {
+                        await setDoc(otherRef, { goals: { ...otherGoals, shared: myShared } }, { merge: true });
+                    }
+                }
+            } catch (e) {
+                console.warn('Синхронизация общих целей:', e);
+            }
 
         } catch (e) {
             console.error("Ошибка загрузки:", e);
@@ -734,7 +761,7 @@
         let bodyHtml = '';
         categories.forEach(cat => {
             bodyHtml += '<tr>';
-            bodyHtml += `<td class="category-name">${cat}</td>`;
+            bodyHtml += `<td class="category-name" data-cat="${cat}">${cat}</td>`;
             weekDays.forEach(d => {
                 const dateKey = formatDateKey(d);
                 const val = getExpense(dateKey, cat);
@@ -773,7 +800,9 @@
         document.querySelectorAll('.expense-input').forEach(inp => {
             inp.addEventListener('change', e => {
                 setExpense(e.target.dataset.date, e.target.dataset.category, e.target.value);
-                renderWeek(); renderMonthlyStats();
+                updateTotalsRow();
+                renderMonthlyStats();
+                renderCategoryList();
             });
             inp.addEventListener('focus', e => e.target.select());
         });
@@ -788,10 +817,34 @@
                 openModal('noteModal');
             });
         });
+        document.querySelectorAll('td.category-name[data-cat]').forEach(td => {
+            td.addEventListener('click', () => {
+                const row = td.closest('tr');
+                const isSelected = row.classList.contains('selected-category');
+                document.querySelectorAll('tr.selected-category').forEach(r => r.classList.remove('selected-category'));
+                if (!isSelected) row.classList.add('selected-category');
+            });
+        });
 
         renderCategoryList();
         renderMonthlyStats();
         renderGoals();
+    }
+
+    function updateTotalsRow() {
+        const profile = getProfileData();
+        const weekDays = getWeekDays(state.currentWeekStart);
+        const totalRow = document.querySelector('#tableBody .total-row');
+        if (!totalRow) return;
+        const cells = totalRow.querySelectorAll('td');
+        weekDays.forEach((d, i) => {
+            const dateKey = formatDateKey(d);
+            let total = 0;
+            profile.categories.forEach(cat => { total += getExpense(dateKey, cat); });
+            if (cells[i + 1]) {
+                cells[i + 1].textContent = total > 0 ? total.toLocaleString('ru') + ' ₽' : '—';
+            }
+        });
     }
 
     // ============================================================
@@ -805,7 +858,7 @@
     function renderMonthlyStats() {
         const profile = getProfileData();
         const { month: m, year: y, key: monthKey } = getDisplayedMonth();
-        const yearData = getYearData(y);
+        const yearData = peekYearData(y);
 
         const incomes = yearData.incomes[monthKey] || [];
         const totalIncome = incomes.reduce((s,i) => s+i.amount, 0);
@@ -857,7 +910,7 @@
         }
 
         const { month: m, year: y, key: monthKey } = getDisplayedMonth();
-        const yearData = getYearData(y);
+        const yearData = peekYearData(y);
 
         const catSpent = {};
         Object.keys(yearData.expenses).forEach(dk => {
@@ -894,6 +947,7 @@
                     ${spent.toLocaleString('ru')}${limit?' / '+limit.toLocaleString('ru'):''} ₽
                 </span>
                 ${recBadge}
+                <button class="btn btn-secondary btn-sm" onclick="renameCategory('${cat}')">✏️</button>
                 <button class="btn btn-secondary btn-sm" onclick="removeCategory('${cat}')">✕</button>
             </div>`;
         }).join('');
@@ -932,6 +986,50 @@
         renderCategoryList();
         renderWeek();
     });
+
+    window.renameCategory = function(oldName) {
+        const p = getProfileData();
+        const newName = prompt('Новое название категории:', oldName);
+        if (!newName || newName.trim() === '' || newName.trim() === oldName) return;
+        const trimmed = newName.trim();
+        if (p.categories.includes(trimmed)) { alert('Такая категория уже есть'); return; }
+
+        const idx = p.categories.indexOf(oldName);
+        p.categories[idx] = trimmed;
+
+        Object.values(p.limits).forEach(monthLimits => {
+            if (monthLimits[oldName] !== undefined) {
+                monthLimits[trimmed] = monthLimits[oldName];
+                delete monthLimits[oldName];
+            }
+        });
+
+        if (p.recurring[oldName]) {
+            p.recurring[trimmed] = p.recurring[oldName];
+            delete p.recurring[oldName];
+        }
+
+        Object.keys(p.years).forEach(year => {
+            const y = p.years[year];
+            Object.keys(y.expenses).forEach(dateKey => {
+                if (y.expenses[dateKey][oldName] !== undefined) {
+                    y.expenses[dateKey][trimmed] = y.expenses[dateKey][oldName];
+                    delete y.expenses[dateKey][oldName];
+                }
+            });
+            Object.keys(y.notes).forEach(noteKey => {
+                if (noteKey.endsWith(`_${oldName}`)) {
+                    const newKey = noteKey.slice(0, -oldName.length) + trimmed;
+                    y.notes[newKey] = y.notes[noteKey];
+                    delete y.notes[noteKey];
+                }
+            });
+            scheduleSaveYear(year);
+        });
+
+        scheduleSave();
+        renderWeek();
+    };
 
     window.removeCategory = function(cat) {
         if (!confirm(`Удалить категорию «${cat}»?`)) return;
@@ -990,12 +1088,22 @@
         </div>`;
     }
 
+    function syncSharedGoals() {
+        const p = getProfileData();
+        const otherProfile = state.currentProfile === 'mark' ? 'angelica' : 'mark';
+        const otherP = state.data[otherProfile];
+        otherP.goals.shared = JSON.parse(JSON.stringify(p.goals.shared));
+        setDoc(doc(db, "budgets", otherProfile), { goals: otherP.goals }, { merge: true })
+            .catch(e => console.warn('Синхронизация целей:', e));
+    }
+
     window.addToGoal = function(type, index) {
         const amount = Number(prompt('Сколько добавить к цели?', '1000'));
         if (!amount || amount <= 0) return;
         const p = getProfileData();
         p.goals[type][index].saved += amount;
         scheduleSave();
+        if (type === 'shared') syncSharedGoals();
         renderGoals();
     };
 
@@ -1004,6 +1112,7 @@
         const p = getProfileData();
         p.goals[type].splice(index, 1);
         scheduleSave();
+        if (type === 'shared') syncSharedGoals();
         renderGoals();
     };
 
@@ -1024,6 +1133,7 @@
         const p = getProfileData();
         p.goals[type].push({ title, target, saved });
         scheduleSave();
+        if (type === 'shared') syncSharedGoals();
         closeModal('goalModal');
         renderGoals();
     });
@@ -1128,17 +1238,20 @@
     });
 
     document.getElementById('btnIncome').addEventListener('click', () => {
+        const { key: monthKey } = getDisplayedMonth();
+        document.getElementById('incomeMonth').value = monthKey;
         document.getElementById('incomeAmount').value = '';
         document.getElementById('incomeComment').value = 'Аванс';
         openModal('incomeModal');
     });
 
     document.getElementById('confirmIncome').addEventListener('click', () => {
+        const monthKey = document.getElementById('incomeMonth').value;
         const amount = Number(document.getElementById('incomeAmount').value);
         const comment = document.getElementById('incomeComment').value.trim() || 'Пополнение';
+        if (!monthKey) { alert('Выбери месяц'); return; }
         if (!amount || amount <= 0) { alert('Введите сумму'); return; }
-        const { key: monthKey } = getDisplayedMonth();
-        const list = getIncomes(monthKey);
+        const list = getIncomes(monthKey).slice();
         list.push({ amount, comment, date: new Date().toISOString() });
         setIncomes(monthKey, list);
         closeModal('incomeModal');
@@ -1175,57 +1288,100 @@
     function applyRecurring() {
         const p = getProfileData();
         const weekDays = getWeekDays(state.currentWeekStart);
+        let changed = false;
         Object.entries(p.recurring).forEach(([cat, rec]) => {
             if (!rec.enabled || !rec.amount || !rec.day) return;
+            if (!p.categories.includes(cat)) return;
             weekDays.forEach(d => {
                 if (d.getDate() === rec.day) {
                     const dateKey = formatDateKey(d);
                     if (!getExpense(dateKey, cat)) {
-                        setExpense(dateKey, cat, rec.amount);
+                        const year = Number(dateKey.slice(0, 4));
+                        const y = getYearData(year);
+                        if (!y.expenses[dateKey]) y.expenses[dateKey] = {};
+                        y.expenses[dateKey][cat] = rec.amount;
+                        changed = true;
                     }
                 }
             });
         });
+        if (changed) {
+            const years = new Set(weekDays.map(d => d.getFullYear()));
+            years.forEach(y => scheduleSaveYear(y));
+        }
     }
 
     // ============================================================
-    // ЭКСПОРТ
+    // ЭКСПОРТ / ПРОМТ
     // ============================================================
     function buildPrompt(data, monthName) {
-        return `Ты — финансовый эксперт и наставник по личному бюджету. Твоя задача — проанализировать мои расходы за ${monthName} и дать честную, но справедливую оценку. Не сглаживай углы, но и не перегибай: критика должна быть аргументированной, профессиональной и привязанной к цифрам. Если я трачу деньги неэффективно — скажи прямо, где именно и почему. Если мои решения разумны — признай это. Твоя цель — помочь мне достичь финансовых целей, а не просто перечислить ошибки.
+        const catTotals = {};
+        Object.values(data.expenses).forEach(day => {
+            Object.entries(day).forEach(([cat, val]) => {
+                catTotals[cat] = (catTotals[cat] || 0) + val;
+            });
+        });
+        const totalExpense = Object.values(catTotals).reduce((s, v) => s + v, 0);
+        const totalIncome = data.incomes.reduce((s, i) => s + i.amount, 0);
+        const balance = totalIncome - totalExpense;
 
-КОНТЕКСТ:
-- Это бюджет одного члена семьи (профиль: ${data.profile}).
-- Категории расходов: ${data.categories.join(', ')}.
-- Лимиты по категориям (в рублях): ${JSON.stringify(data.limits)}.
-- Доходы за месяц: ${JSON.stringify(data.incomes)}.
-- Цели накоплений: ${JSON.stringify(data.goals)}.
+        const dailySummary = Object.entries(data.expenses).sort().map(([date, cats]) => {
+            const dayTotal = Object.values(cats).reduce((s, v) => s + v, 0);
+            const noteKeys = Object.keys(data.notes).filter(k => k.startsWith(date));
+            const notesText = noteKeys.map(k => data.notes[k]).join('; ');
+            return `${date}: ${dayTotal} ₽ (${Object.entries(cats).map(([c,v]) => `${c} ${v}`).join(', ')})${notesText ? ' — ' + notesText : ''}`;
+        }).join('\n');
 
-ДАННЫЕ О РАСХОДАХ (JSON):
-${JSON.stringify(data, null, 2)}
+        return `Ты — финансовый эксперт и наставник по личному бюджету. Проанализируй мои расходы за ${monthName}. Критика должна быть аргументированной, профессиональной и привязанной к цифрам. Не сглаживай углы, но и не перегибай. Если решения разумны — признай это.
+
+КОНТЕКСТ (уже посчитано, не пересчитывай):
+- Профиль: ${data.profile}
+- Категории: ${data.categories.join(', ')}
+- Доходы за месяц: ${totalIncome.toLocaleString('ru')} ₽
+- Расходы за месяц: ${totalExpense.toLocaleString('ru')} ₽
+- Остаток: ${balance.toLocaleString('ru')} ₽
+
+РАСХОДЫ ПО КАТЕГОРИЯМ (факт / лимит):
+${data.categories.map(c => {
+    const fact = catTotals[c] || 0;
+    const limit = data.limits[c] || 0;
+    return `- ${c}: ${fact.toLocaleString('ru')} ₽${limit ? ' / лимит ' + limit.toLocaleString('ru') + ' ₽' : ' (лимит не задан)'}`;
+}).join('\n')}
+
+ДОХОДЫ:
+${data.incomes.length ? data.incomes.map(i => `- ${i.comment}: ${i.amount.toLocaleString('ru')} ₽ (${new Date(i.date).toLocaleDateString('ru')})`).join('\n') : '- нет'}
+
+ЦЕЛИ НАКОПЛЕНИЙ:
+${data.goals.personal.length || data.goals.shared.length ?
+    [...data.goals.personal.map(g => `- [личная] ${g.title}: ${g.saved.toLocaleString('ru')} / ${g.target.toLocaleString('ru')} ₽`),
+     ...data.goals.shared.map(g => `- [общая] ${g.title}: ${g.saved.toLocaleString('ru')} / ${g.target.toLocaleString('ru')} ₽`)].join('\n')
+    : '- нет'}
+
+ДЕТАЛИЗАЦИЯ ПО ДНЯМ (для анализа заметок):
+${dailySummary || 'нет данных'}
 
 ЧТО НУЖНО СДЕЛАТЬ:
-1. Посчитай общую сумму расходов за месяц и сравни с доходами. Есть ли дефицит или профицит? Насколько устойчива ситуация?
-2. По каждой категории: сравни фактические расходы с лимитом. Где перерасход? Насколько он критичен? Где, наоборот, есть запас, который можно направить в накопления?
-3. Проанализируй заметки к тратам: какие импульсивные или необязательные расходы повторяются? Что можно сократить без потери качества жизни? Будь конкретен.
-4. Оцени, насколько текущий темп накоплений соответствует целям (особенно крупным, вроде ПК за 200 000 ₽). Сколько месяцев потребуется при текущем подходе? Что нужно изменить, чтобы ускорить?
-5. Дай 3–5 конкретных, выполнимых рекомендаций на следующий месяц. Каждая рекомендация должна быть привязана к моим категориям и цифрам.
-6. Отметь, какие категории стоит пересмотреть: возможно, лимит слишком жёсткий или слишком свободный. Будь справедлив: если перерасход объективен — скажи об этом.
+1. Сравни доходы и расходы. Есть ли дефицит или профицит?
+2. По каждой категории: сравни факт с лимитом. Где перерасход? Насколько критичен?
+3. Проанализируй заметки: какие импульсивные траты повторяются? Что можно сократить?
+4. Оцени темп накоплений по целям. Сколько месяцев при текущем подходе? Что ускорить?
+5. Дай 3–5 конкретных рекомендаций с суммами, привязанных к моим категориям.
+6. Отметь категории, где лимит слишком жёсткий или слишком свободный.
 
 ФОРМАТ ОТВЕТА:
 - Краткое резюме (3–4 предложения).
 - Таблица: категория → факт → лимит → статус → комментарий.
 - Разбор заметок и импульсивных трат.
 - Прогресс по целям.
-- 3–5 рекомендаций с конкретными суммами или действиями.
-- Итоговая оценка: что я делаю хорошо, что стоит изменить в первую очередь.`;
+- 3–5 рекомендаций с суммами.
+- Итоговая оценка: что хорошо, что изменить в первую очередь.`;
     }
 
     document.getElementById('btnExport').addEventListener('click', () => {
         const p = getProfileData();
         const { month: m, year: y, key: monthKey } = getDisplayedMonth();
         const monthName = new Date(y, m, 1).toLocaleString('ru', { month: 'long', year: 'numeric' });
-        const yearData = getYearData(y);
+        const yearData = peekYearData(y);
 
         const expenses = {};
         Object.keys(yearData.expenses).forEach(dateKey => {
@@ -1234,7 +1390,6 @@ ${JSON.stringify(data, null, 2)}
                 expenses[dateKey] = yearData.expenses[dateKey];
             }
         });
-
         const notes = {};
         Object.keys(yearData.notes).forEach(key => {
             const dateKey = key.split('_')[0];
@@ -1246,12 +1401,10 @@ ${JSON.stringify(data, null, 2)}
 
         const data = {
             profile: state.currentProfile === 'mark' ? 'Марк' : 'Анжелика',
-            month: monthName,
-            monthKey: monthKey,
+            month: monthName, monthKey,
             categories: p.categories,
             limits: p.limits[monthKey] || {},
-            expenses: expenses,
-            notes: notes,
+            expenses, notes,
             incomes: yearData.incomes[monthKey] || [],
             goals: p.goals
         };
@@ -1273,11 +1426,30 @@ ${JSON.stringify(data, null, 2)}
     });
 
     document.getElementById('btnShowPrompt').addEventListener('click', () => {
-        const now = new Date();
-        const monthName = now.toLocaleString('ru', { month: 'long', year: 'numeric' });
+        const { month: m, year: y, key: monthKey } = getDisplayedMonth();
+        const monthName = new Date(y, m, 1).toLocaleString('ru', { month: 'long', year: 'numeric' });
+        const yearData = peekYearData(y);
+        const p = getProfileData();
+
+        const expenses = {};
+        Object.keys(yearData.expenses).forEach(dateKey => {
+            const d = new Date(dateKey);
+            if (d.getMonth() === m && d.getFullYear() === y) expenses[dateKey] = yearData.expenses[dateKey];
+        });
+        const notes = {};
+        Object.keys(yearData.notes).forEach(key => {
+            const dateKey = key.split('_')[0];
+            const d = new Date(dateKey);
+            if (d.getMonth() === m && d.getFullYear() === y) notes[key] = yearData.notes[key];
+        });
+
         const preview = buildPrompt({
-            profile: '...', month: monthName, monthKey: '...',
-            categories: ['...'], limits: {}, expenses: {}, notes: {}, incomes: [], goals: {}
+            profile: '...', month: monthName, monthKey,
+            categories: p.categories,
+            limits: p.limits[monthKey] || {},
+            expenses, notes,
+            incomes: yearData.incomes[monthKey] || [],
+            goals: p.goals
         }, monthName);
         document.getElementById('promptPreview').value = preview;
         openModal('promptModal');
@@ -1297,7 +1469,7 @@ ${JSON.stringify(data, null, 2)}
     document.getElementById('btnIncomeHistory').addEventListener('click', () => {
         const { month: m, year: y, key: monthKey } = getDisplayedMonth();
         const monthName = new Date(y, m, 1).toLocaleString('ru', { month: 'long', year: 'numeric' });
-        const yearData = getYearData(y);
+        const yearData = peekYearData(y);
 
         const incomes = (yearData.incomes[monthKey] || []).slice().sort((a, b) => new Date(b.date) - new Date(a.date));
 
@@ -1309,15 +1481,19 @@ ${JSON.stringify(data, null, 2)}
             container.innerHTML = '<div class="empty-state">За этот месяц пополнений нет</div>';
         } else {
             const total = incomes.reduce((s, i) => s + i.amount, 0);
-            container.innerHTML = incomes.map(inc => {
+            container.innerHTML = incomes.map((inc, idx) => {
                 const d = new Date(inc.date);
                 const dateStr = d.toLocaleString('ru', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-                return `<div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);gap:12px;">
-                    <div>
+                return `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border);gap:12px;">
+                    <div style="flex:1;">
                         <div style="font-weight:600;">${inc.comment || 'Пополнение'}</div>
                         <div style="font-size:12px;opacity:0.6;">${dateStr}</div>
                     </div>
                     <div style="font-weight:700;color:var(--success);white-space:nowrap;">+${inc.amount.toLocaleString('ru')} ₽</div>
+                    <div style="display:flex;gap:4px;">
+                        <button class="btn btn-secondary btn-sm" onclick="editIncome('${monthKey}', ${idx})">✏️</button>
+                        <button class="btn btn-danger btn-sm" onclick="deleteIncome('${monthKey}', ${idx})">🗑</button>
+                    </div>
                 </div>`;
             }).join('') + `
                 <div style="display:flex;justify-content:space-between;padding:12px 0 0;margin-top:8px;border-top:2px solid var(--accent);font-weight:700;">
@@ -1327,6 +1503,31 @@ ${JSON.stringify(data, null, 2)}
         }
         openModal('incomeHistoryModal');
     });
+
+    window.editIncome = function(monthKey, idx) {
+        const list = getIncomes(monthKey);
+        const inc = list[idx];
+        if (!inc) return;
+        const newAmount = Number(prompt('Новая сумма:', inc.amount));
+        if (!newAmount || newAmount <= 0) return;
+        const newComment = prompt('Комментарий:', inc.comment);
+        if (newComment === null) return;
+        list[idx] = { ...inc, amount: newAmount, comment: newComment.trim() || 'Пополнение' };
+        setIncomes(monthKey, list);
+        closeModal('incomeHistoryModal');
+        renderMonthlyStats();
+        document.getElementById('btnIncomeHistory').click();
+    };
+
+    window.deleteIncome = function(monthKey, idx) {
+        if (!confirm('Удалить доход?')) return;
+        const list = getIncomes(monthKey).slice();
+        list.splice(idx, 1);
+        setIncomes(monthKey, list);
+        closeModal('incomeHistoryModal');
+        renderMonthlyStats();
+        document.getElementById('btnIncomeHistory').click();
+    };
 
     // ============================================================
     // ОБЩАЯ СТАТИСТИКА
@@ -1438,18 +1639,24 @@ ${JSON.stringify(data, null, 2)}
         return Math.round(new Blob([JSON.stringify(obj)]).size / 1024 * 10) / 10;
     }
 
+    function getProfileTotalSizeKB(p) {
+        let total = 0;
+        total += new Blob([JSON.stringify({
+            categories: p.categories, limits: p.limits, recurring: p.recurring,
+            goals: p.goals, activeYear: p.activeYear
+        })]).size;
+        Object.values(p.years).forEach(y => { total += new Blob([JSON.stringify(y)]).size; });
+        Object.values(p.archives).forEach(a => { total += new Blob([JSON.stringify(a)]).size; });
+        return Math.round(total / 1024 * 10) / 10;
+    }
+
     document.getElementById('btnArchives').addEventListener('click', () => {
         const p = getProfileData();
-        const mainSize = getDocSizeKB({
-            categories: p.categories,
-            limits: p.limits,
-            recurring: p.recurring,
-            goals: p.goals
-        });
-        const pct = Math.min(100, (mainSize / 1024) * 100);
+        const totalSize = getProfileTotalSizeKB(p);
+        const pct = Math.min(100, (totalSize / 1024) * 100);
         document.getElementById('storageFill').style.width = pct + '%';
         document.getElementById('storageFill').style.background = pct > 80 ? 'var(--danger)' : pct > 50 ? 'var(--warning)' : 'var(--accent)';
-        document.getElementById('storageLabel').textContent = `${mainSize} КБ из ~1024 КБ`;
+        document.getElementById('storageLabel').textContent = `${totalSize} КБ (все документы профиля)`;
 
         const yearSelect = document.getElementById('archiveYearSelect');
         const years = Object.keys(p.years).sort();
@@ -1502,6 +1709,12 @@ ${JSON.stringify(data, null, 2)}
             p.archives[year] = { ...yearData, archivedAt: new Date().toISOString() };
             delete p.years[year];
 
+            // Удаляем лимиты за архивированный год
+            Object.keys(p.limits).forEach(monthKey => {
+                if (monthKey.startsWith(year + '-')) delete p.limits[monthKey];
+            });
+            scheduleSave();
+
             alert(`Год ${year} архивирован.`);
             document.getElementById('btnArchives').click();
         } catch (e) {
@@ -1510,10 +1723,48 @@ ${JSON.stringify(data, null, 2)}
         }
     });
 
-    window.viewArchive = async function(year) {
+    window.viewArchive = function(year) {
         const p = getProfileData();
-        if (!p.archives[year]) return;
-        alert(`Архив ${year} года загружен для просмотра.\n\nПока просмотр доступен через экспорт/бэкап. Полноценный просмотр архива в таблице — в следующей версии.`);
+        const a = p.archives[year];
+        if (!a) return;
+        document.getElementById('archiveViewTitle').textContent = `📦 Архив ${year} года`;
+
+        const months = {};
+        Object.keys(a.expenses || {}).forEach(dateKey => {
+            const m = dateKey.slice(0, 7);
+            if (!months[m]) months[m] = { expenses: 0, incomes: 0, byCat: {} };
+            Object.entries(a.expenses[dateKey]).forEach(([cat, val]) => {
+                months[m].expenses += val;
+                months[m].byCat[cat] = (months[m].byCat[cat] || 0) + val;
+            });
+        });
+        Object.entries(a.incomes || {}).forEach(([m, list]) => {
+            if (!months[m]) months[m] = { expenses: 0, incomes: 0, byCat: {} };
+            months[m].incomes += list.reduce((s, i) => s + i.amount, 0);
+        });
+
+        const sortedMonths = Object.keys(months).sort();
+        if (sortedMonths.length === 0) {
+            document.getElementById('archiveViewContent').innerHTML = '<div class="empty-state">Нет данных</div>';
+        } else {
+            let html = '';
+            sortedMonths.forEach(m => {
+                const d = months[m];
+                const monthName = new Date(m + '-01').toLocaleString('ru', { month: 'long', year: 'numeric' });
+                html += `<div style="margin-bottom:16px; padding:12px; background:var(--bg); border-radius:8px;">
+                    <div style="font-weight:600; margin-bottom:6px;">${monthName}</div>
+                    <div style="font-size:13px; display:flex; gap:16px; flex-wrap:wrap;">
+                        <span>Доходы: <b style="color:var(--success);">${d.incomes.toLocaleString('ru')} ₽</b></span>
+                        <span>Расходы: <b style="color:var(--danger);">${d.expenses.toLocaleString('ru')} ₽</b></span>
+                    </div>
+                    <div style="margin-top:8px; font-size:12px; opacity:0.8;">
+                        ${Object.entries(d.byCat).sort((a,b)=>b[1]-a[1]).map(([c,v]) => `${c}: ${v.toLocaleString('ru')} ₽`).join(' · ')}
+                    </div>
+                </div>`;
+            });
+            document.getElementById('archiveViewContent').innerHTML = html;
+        }
+        openModal('archiveViewModal');
     };
 
     window.restoreArchive = async function(year) {
@@ -1565,13 +1816,9 @@ ${JSON.stringify(data, null, 2)}
             exportedAt: new Date().toISOString(),
             profile: state.currentProfile,
             data: {
-                categories: p.categories,
-                limits: p.limits,
-                recurring: p.recurring,
-                goals: p.goals,
-                activeYear: p.activeYear,
-                years: p.years,
-                archives: p.archives
+                categories: p.categories, limits: p.limits, recurring: p.recurring,
+                goals: p.goals, activeYear: p.activeYear,
+                years: p.years, archives: p.archives
             }
         };
         const json = JSON.stringify(backup, null, 2);
@@ -1603,15 +1850,15 @@ ${JSON.stringify(data, null, 2)}
             p.years = backup.data.years || {};
             p.archives = backup.data.archives || {};
 
-            // Сохраняем всё в Firestore
-            await saveMainToFirestore();
+            await setDoc(doc(db, "budgets", state.currentProfile), {
+                categories: p.categories, limits: p.limits, recurring: p.recurring,
+                goals: p.goals, activeYear: p.activeYear
+            }, { merge: true });
             for (const year of Object.keys(p.years)) {
-                const yearRef = doc(db, "budgets", state.currentProfile, "years", year);
-                await setDoc(yearRef, p.years[year]);
+                await setDoc(doc(db, "budgets", state.currentProfile, "years", year), p.years[year]);
             }
             for (const year of Object.keys(p.archives)) {
-                const archRef = doc(db, "budgets", state.currentProfile, "archives", year);
-                await setDoc(archRef, p.archives[year]);
+                await setDoc(doc(db, "budgets", state.currentProfile, "archives", year), p.archives[year]);
             }
 
             alert('Импорт завершён.');
