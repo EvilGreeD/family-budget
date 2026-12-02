@@ -1603,7 +1603,7 @@ ${dailySummary || 'нет данных'}
     // ============================================================
     // ОЧИСТКА МУСОРА
     // ============================================================
-    document.getElementById('btnCleanup').addEventListener('click', () => {
+document.getElementById('btnCleanup').addEventListener('click', async () => {
         const p = getProfileData();
         let removed = 0;
         const orphans = new Set();
@@ -1623,6 +1623,7 @@ ${dailySummary || 'нет данных'}
 
         if (!confirm(`Найдены расходы по удалённым категориям: ${[...orphans].join(', ')}.\n\nУдалить их из всех годов?`)) return;
 
+        const affectedYears = [];
         Object.keys(p.years).forEach(year => {
             const y = p.years[year];
             Object.keys(y.expenses).forEach(dateKey => {
@@ -1638,11 +1639,21 @@ ${dailySummary || 'нет данных'}
                 const cat = noteKey.split('_').slice(1).join('_');
                 if (!p.categories.includes(cat)) delete y.notes[noteKey];
             });
-            scheduleSaveYear(year);
+            affectedYears.push(year);
         });
 
-        alert(`Удалено записей: ${removed}`);
-        renderWeek();
+        try {
+            for (const year of affectedYears) {
+                if (!p.years[year]) continue;
+                const yearRef = doc(db, "budgets", state.currentProfile, "years", String(year));
+                await setDoc(yearRef, p.years[year], { merge: true });
+            }
+            alert(`Удалено записей: ${removed}. Изменения сохранены.`);
+            renderWeek();
+        } catch (e) {
+            console.error(e);
+            alert('Ошибка сохранения: ' + e.message + '\n\nИзменения применены в памяти, но не сохранены. Не перезагружай страницу и попробуй ещё раз.');
+        }
     });
 
     // ============================================================
