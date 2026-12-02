@@ -10,7 +10,7 @@
             --accent: #0071e3; --accent-hover: #0077ed; --danger: #ff3b30;
             --success: #34c759; --warning: #ff9500; --shadow: 0 2px 8px rgba(0,0,0,0.08);
             --input-bg: #ffffff;
-            --cat-selected: #e3f0ff;
+            --cat-selected: #b3d4ff;
         }
         body.dark {
             --bg: #000000; --card-bg: #1c1c1e; --text: #f5f5f7; --border: #38383a;
@@ -62,7 +62,7 @@
             text-transform: uppercase; letter-spacing: 0.3px; }
         td.category-name { text-align: left; font-weight: 500; white-space: nowrap;
             min-width: 120px; cursor: pointer; }
-        tr.selected-category td { background: var(--cat-selected); }
+        tr.selected-category td { background: var(--cat-selected); font-weight: 700; }
         td input.expense-input { width: 90px; padding: 5px 4px; border: 1px solid transparent;
             border-radius: 6px; background: var(--input-bg); color: var(--text);
             text-align: center; font-size: 13px; transition: border 0.2s; }
@@ -433,15 +433,15 @@
     <div class="modal" style="max-width: 500px;">
         <h3>💾 Бэкап / Импорт</h3>
         <p style="font-size:13px; opacity:0.7; margin-bottom:16px;">
-            Скачай полную копию данных (все годы, архивы, настройки) в JSON-файл. Или загрузи ранее сохранённый файл для восстановления.
+            Бэкап сохраняет данные <b>обоих профилей</b> (Марк и Анжелика) в один JSON-файл. Импорт заменит данные обоих профилей.
         </p>
         <div style="display:flex; flex-direction:column; gap:10px;">
-            <button class="btn btn-primary" id="btnDownloadBackup">💾 Скачать бэкап</button>
+            <button class="btn btn-primary" id="btnDownloadBackup">💾 Скачать бэкап (оба профиля)</button>
             <label class="btn btn-secondary" style="text-align:center; cursor:pointer;">
-                📂 Загрузить бэкап
+                📂 Загрузить бэкап (оба профиля)
                 <input type="file" id="backupFileInput" accept=".json" style="display:none;">
             </label>
-            <p style="font-size:12px; opacity:0.6;">Импорт заменит текущие данные профиля. Используй с осторожностью.</p>
+            <p style="font-size:12px; opacity:0.6;">Импорт заменит текущие данные обоих профилей. Используй с осторожностью.</p>
         </div>
         <div class="modal-actions">
             <button class="btn btn-secondary" onclick="closeModal('backupModal')">Закрыть</button>
@@ -524,14 +524,12 @@
 
     function getProfileData() { return state.data[state.currentProfile]; }
 
-    // Создаёт год, если его нет (только для записи)
     function getYearData(year) {
         const p = getProfileData();
         if (!p.years[year]) p.years[year] = { expenses: {}, notes: {}, incomes: {} };
         return p.years[year];
     }
 
-    // Читает год без создания
     function peekYearData(year) {
         const p = getProfileData();
         return p.years[year] || { expenses: {}, notes: {}, incomes: {} };
@@ -591,7 +589,7 @@
     }
 
     // ============================================================
-    // СОХРАНЕНИЕ (с фиксацией профиля)
+    // СОХРАНЕНИЕ
     // ============================================================
     function scheduleSave() {
         const profileKey = state.currentProfile;
@@ -700,7 +698,6 @@
             const archSnap = await getDocs(collection(db, "budgets", state.currentProfile, "archives"));
             archSnap.forEach(docSnap => { p.archives[docSnap.id] = docSnap.data(); });
 
-            // Синхронизация общих целей
             const otherProfile = state.currentProfile === 'mark' ? 'angelica' : 'mark';
             try {
                 const otherRef = doc(db, "budgets", otherProfile);
@@ -709,7 +706,6 @@
                     const otherGoals = otherSnap.data().goals || { personal: [], shared: [] };
                     const myShared = p.goals.shared || [];
                     const otherShared = otherGoals.shared || [];
-                    // Берём более полный список
                     if (otherShared.length > myShared.length) {
                         p.goals.shared = JSON.parse(JSON.stringify(otherShared));
                     } else if (myShared.length > otherShared.length) {
@@ -1252,7 +1248,10 @@
         if (!monthKey) { alert('Выбери месяц'); return; }
         if (!amount || amount <= 0) { alert('Введите сумму'); return; }
         const list = getIncomes(monthKey).slice();
-        list.push({ amount, comment, date: new Date().toISOString() });
+        list.push({
+            id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+            amount, comment, date: new Date().toISOString()
+        });
         setIncomes(monthKey, list);
         closeModal('incomeModal');
         renderMonthlyStats();
@@ -1464,14 +1463,25 @@ ${dailySummary || 'нет данных'}
     });
 
     // ============================================================
-    // ИСТОРИЯ ДОХОДОВ
+    // ИСТОРИЯ ДОХОДОВ (по id)
     // ============================================================
     document.getElementById('btnIncomeHistory').addEventListener('click', () => {
         const { month: m, year: y, key: monthKey } = getDisplayedMonth();
         const monthName = new Date(y, m, 1).toLocaleString('ru', { month: 'long', year: 'numeric' });
         const yearData = peekYearData(y);
 
-        const incomes = (yearData.incomes[monthKey] || []).slice().sort((a, b) => new Date(b.date) - new Date(a.date));
+        // Миграция: добавляем id старым записям
+        const rawList = (yearData.incomes[monthKey] || []).slice();
+        let needsSave = false;
+        rawList.forEach(inc => {
+            if (!inc.id) {
+                inc.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+                needsSave = true;
+            }
+        });
+        if (needsSave) setIncomes(monthKey, rawList);
+
+        const incomes = rawList.slice().sort((a, b) => new Date(b.date) - new Date(a.date));
 
         const container = document.getElementById('incomeHistoryList');
         const header = document.querySelector('#incomeHistoryModal h3');
@@ -1481,7 +1491,7 @@ ${dailySummary || 'нет данных'}
             container.innerHTML = '<div class="empty-state">За этот месяц пополнений нет</div>';
         } else {
             const total = incomes.reduce((s, i) => s + i.amount, 0);
-            container.innerHTML = incomes.map((inc, idx) => {
+            container.innerHTML = incomes.map(inc => {
                 const d = new Date(inc.date);
                 const dateStr = d.toLocaleString('ru', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
                 return `<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border);gap:12px;">
@@ -1491,8 +1501,8 @@ ${dailySummary || 'нет данных'}
                     </div>
                     <div style="font-weight:700;color:var(--success);white-space:nowrap;">+${inc.amount.toLocaleString('ru')} ₽</div>
                     <div style="display:flex;gap:4px;">
-                        <button class="btn btn-secondary btn-sm" onclick="editIncome('${monthKey}', ${idx})">✏️</button>
-                        <button class="btn btn-danger btn-sm" onclick="deleteIncome('${monthKey}', ${idx})">🗑</button>
+                        <button class="btn btn-secondary btn-sm" onclick="editIncome('${monthKey}', '${inc.id}')">✏️</button>
+                        <button class="btn btn-danger btn-sm" onclick="deleteIncome('${monthKey}', '${inc.id}')">🗑</button>
                     </div>
                 </div>`;
             }).join('') + `
@@ -1504,10 +1514,11 @@ ${dailySummary || 'нет данных'}
         openModal('incomeHistoryModal');
     });
 
-    window.editIncome = function(monthKey, idx) {
-        const list = getIncomes(monthKey);
+    window.editIncome = function(monthKey, id) {
+        const list = getIncomes(monthKey).slice();
+        const idx = list.findIndex(i => i.id === id);
+        if (idx === -1) return;
         const inc = list[idx];
-        if (!inc) return;
         const newAmount = Number(prompt('Новая сумма:', inc.amount));
         if (!newAmount || newAmount <= 0) return;
         const newComment = prompt('Комментарий:', inc.comment);
@@ -1519,9 +1530,11 @@ ${dailySummary || 'нет данных'}
         document.getElementById('btnIncomeHistory').click();
     };
 
-    window.deleteIncome = function(monthKey, idx) {
+    window.deleteIncome = function(monthKey, id) {
         if (!confirm('Удалить доход?')) return;
         const list = getIncomes(monthKey).slice();
+        const idx = list.findIndex(i => i.id === id);
+        if (idx === -1) return;
         list.splice(idx, 1);
         setIncomes(monthKey, list);
         closeModal('incomeHistoryModal');
@@ -1709,7 +1722,6 @@ ${dailySummary || 'нет данных'}
             p.archives[year] = { ...yearData, archivedAt: new Date().toISOString() };
             delete p.years[year];
 
-            // Удаляем лимиты за архивированный год
             Object.keys(p.limits).forEach(monthKey => {
                 if (monthKey.startsWith(year + '-')) delete p.limits[monthKey];
             });
@@ -1803,66 +1815,78 @@ ${dailySummary || 'нет данных'}
     };
 
     // ============================================================
-    // БЭКАП / ИМПОРТ
+    // БЭКАП / ИМПОРТ (ОБА ПРОФИЛЯ)
     // ============================================================
     document.getElementById('btnBackup').addEventListener('click', () => {
         openModal('backupModal');
     });
 
     document.getElementById('btnDownloadBackup').addEventListener('click', () => {
-        const p = getProfileData();
         const backup = {
-            version: 2,
+            version: 3,
             exportedAt: new Date().toISOString(),
-            profile: state.currentProfile,
-            data: {
-                categories: p.categories, limits: p.limits, recurring: p.recurring,
-                goals: p.goals, activeYear: p.activeYear,
-                years: p.years, archives: p.archives
-            }
+            profiles: {}
         };
+        // Сохраняем оба профиля
+        ['mark', 'angelica'].forEach(profileKey => {
+            const p = state.data[profileKey];
+            backup.profiles[profileKey] = {
+                categories: p.categories,
+                limits: p.limits,
+                recurring: p.recurring,
+                goals: p.goals,
+                activeYear: p.activeYear,
+                years: p.years,
+                archives: p.archives
+            };
+        });
         const json = JSON.stringify(backup, null, 2);
         const blob = new Blob([json], {type: 'application/json'});
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `budget-backup-${state.currentProfile}-${new Date().toISOString().slice(0,10)}.json`;
+        a.download = `budget-backup-both-${new Date().toISOString().slice(0,10)}.json`;
         a.click();
         URL.revokeObjectURL(url);
-        alert('Бэкап скачан.');
+        alert('Бэкап обоих профилей скачан.');
     });
 
     document.getElementById('backupFileInput').addEventListener('change', async (e) => {
         const file = e.target.files[0];
         if (!file) return;
-        if (!confirm('Импорт заменит текущие данные профиля. Продолжить?')) { e.target.value = ''; return; }
+        if (!confirm('Импорт заменит текущие данные ОБОИХ профилей (Марк и Анжелика). Продолжить?')) { e.target.value = ''; return; }
         try {
             const text = await file.text();
             const backup = JSON.parse(text);
-            if (!backup.data || !backup.version) { alert('Неверный формат файла'); return; }
+            if (!backup.profiles) { alert('Неверный формат файла: нет данных профилей'); return; }
 
-            const p = getProfileData();
-            p.categories = backup.data.categories || p.categories;
-            p.limits = backup.data.limits || {};
-            p.recurring = backup.data.recurring || {};
-            p.goals = backup.data.goals || { personal: [], shared: [] };
-            p.activeYear = backup.data.activeYear || new Date().getFullYear();
-            p.years = backup.data.years || {};
-            p.archives = backup.data.archives || {};
+            for (const profileKey of ['mark', 'angelica']) {
+                if (!backup.profiles[profileKey]) continue;
+                const data = backup.profiles[profileKey];
+                const p = state.data[profileKey];
+                p.categories = data.categories || p.categories;
+                p.limits = data.limits || {};
+                p.recurring = data.recurring || {};
+                p.goals = data.goals || { personal: [], shared: [] };
+                p.activeYear = data.activeYear || new Date().getFullYear();
+                p.years = data.years || {};
+                p.archives = data.archives || {};
 
-            await setDoc(doc(db, "budgets", state.currentProfile), {
-                categories: p.categories, limits: p.limits, recurring: p.recurring,
-                goals: p.goals, activeYear: p.activeYear
-            }, { merge: true });
-            for (const year of Object.keys(p.years)) {
-                await setDoc(doc(db, "budgets", state.currentProfile, "years", year), p.years[year]);
+                await setDoc(doc(db, "budgets", profileKey), {
+                    categories: p.categories, limits: p.limits, recurring: p.recurring,
+                    goals: p.goals, activeYear: p.activeYear
+                }, { merge: true });
+                for (const year of Object.keys(p.years)) {
+                    await setDoc(doc(db, "budgets", profileKey, "years", year), p.years[year]);
+                }
+                for (const year of Object.keys(p.archives)) {
+                    await setDoc(doc(db, "budgets", profileKey, "archives", year), p.archives[year]);
+                }
             }
-            for (const year of Object.keys(p.archives)) {
-                await setDoc(doc(db, "budgets", state.currentProfile, "archives", year), p.archives[year]);
-            }
 
-            alert('Импорт завершён.');
+            alert('Импорт обоих профилей завершён.');
             closeModal('backupModal');
+            await loadFromFirestore();
             renderWeek();
         } catch (err) {
             console.error(err);
